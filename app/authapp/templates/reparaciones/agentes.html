@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}Agentes · Reparaciones · LIBRE-ERP{% endblock %}
+{% block search_bar %}{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Reparaciones</span>
+      <h1>Agentes</h1>
+      <p class="subtitle">Quién puede entrar al módulo de reparaciones. El PIN de 4 dígitos es opcional.</p>
+    </div>
+    <a class="btn-ghost" href="{{ url_for('reparaciones.entrar') }}">Volver a la selección</a>
+  </div>
+
+  <h3>Añadir agente</h3>
+  <form method="post" action="{{ url_for('reparaciones.agente_crear') }}" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field-row">
+      <div class="field">
+        <label for="nuevo-nombre">Nombre *</label>
+        <input id="nuevo-nombre" name="nombre" maxlength="80" autocomplete="off" required>
+      </div>
+      <div class="field">
+        <label for="nuevo-pin">PIN (4 dígitos, opcional)</label>
+        <input id="nuevo-pin" name="pin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Sin PIN">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button type="submit">Añadir agente</button>
+    </div>
+  </form>
+
+  <h3 style="margin-top:1.6rem;">Agentes existentes</h3>
+  <div class="agente-admin-lista">
+    {% for a in agentes %}
+    <form method="post" action="{{ url_for('reparaciones.agente_guardar', agente_id=a.id) }}" class="agente-admin-fila">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field" style="margin:0; flex:2 1 220px;">
+        <label>Nombre</label>
+        <input name="nombre" value="{{ a.nombre }}" maxlength="80">
+      </div>
+      <div class="field" style="margin:0; flex:0 0 120px;">
+        <label>PIN</label>
+        <input name="pin" value="{{ a.pin or '' }}" maxlength="4" inputmode="numeric"
+               placeholder="sin PIN" style="text-align:center;">
+      </div>
+      <label class="check" style="margin:0;">
+        <input type="checkbox" name="activo" value="1" {{ 'checked' if a.activo }}> Activo
+      </label>
+      <button type="submit" class="small" style="width:auto;">Guardar</button>
+    </form>
+    {% endfor %}
+    {% if not agentes %}<p class="muted">Todavía no hay agentes.</p>{% endif %}
+  </div>
+</section>
+{% endblock %}

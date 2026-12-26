@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block container_class %}container-repair{% endblock %}
+{% block title %}Nuevo antivirus · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Antivirus</span>
+      <h1>Nuevo antivirus</h1>
+      <p class="subtitle">Registra la licencia/venta de antivirus para un cliente (pendiente de cobro).</p>
+    </div>
+    <a class="btn-ghost" href="{{ url_for('antivirus.lista') }}">Volver</a>
+  </div>
+
+  {% if errores %}
+  <div class="flash flash-error" role="alert">Revisa los campos marcados.</div>
+  {% endif %}
+
+  <form method="post" class="form" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="reparacion-grid">
+      <div class="reparacion-col">
+        <h3>Cliente</h3>
+        {% include "partials/cliente_selector.html" %}
+
+        <h3>Dispositivo</h3>
+        <div class="field">
+          <label for="modelo_movil">Modelo del móvil *</label>
+          <input id="modelo_movil" name="modelo_movil" type="text" maxlength="120" autocomplete="off"
+                 value="{{ datos.modelo_movil }}" class="{{ 'invalid' if errores.modelo_movil }}"
+                 placeholder="Ej.: iPhone 13, Samsung A54…">
+          {% if errores.modelo_movil %}<span class="field-error">{{ errores.modelo_movil }}</span>{% endif %}
+        </div>
+        <div class="field">
+          <label for="imei_movil">IMEI</label>
+          <input id="imei_movil" name="imei_movil" type="text" maxlength="40" autocomplete="off"
+                 value="{{ datos.imei_movil }}" class="{{ 'invalid' if errores.imei_movil }}"
+                 placeholder="15 dígitos (opcional)">
+          {% if errores.imei_movil %}<span class="field-error">{{ errores.imei_movil }}</span>{% endif %}
+        </div>
+      </div>
+
+      <div class="reparacion-col">
+        <h3>Antivirus</h3>
+        <div class="field">
+          <label for="producto_id">Producto antivirus *</label>
+          <select id="producto_id" name="producto_id" class="{{ 'invalid' if errores.producto_id }}">
+            <option value="">— Selecciona un producto —</option>
+            {% for p in productos %}
+            <option value="{{ p.id }}" data-precio="{{ '%.2f'|format(p.precio) }}"
+                    {{ 'selected' if datos.producto_id == p.id|string }}>
+              {{ p.nombre }} · {{ p.precio|money }}
+            </option>
+            {% endfor %}
+          </select>
+          {% if not productos %}
+          <span class="muted">No hay productos disponibles en Antivirus. Marca alguno en Productos como “Disponible en Antivirus”.</span>
+          {% endif %}
+          {% if errores.producto_id %}<span class="field-error">{{ errores.producto_id }}</span>{% endif %}
+        </div>
+
+        <div class="field">
+          <label for="precio">Precio (€) *</label>
+          <input id="precio" name="precio" type="text" inputmode="decimal"
+                 value="{{ datos.precio }}" autocomplete="off" placeholder="0,00"
+                 class="{{ 'invalid' if errores.precio }}">
+          <span class="muted">Se rellena con el precio del producto, pero puedes ajustarlo.</span>
+          {% if errores.precio %}<span class="field-error">{{ errores.precio }}</span>{% endif %}
+        </div>
+
+        <div class="field">
+          <label for="notas">Notas</label>
+          <textarea id="notas" name="notas" rows="4"
+                    placeholder="Observaciones, clave, dispositivo, etc.">{{ datos.notas }}</textarea>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit">Crear antivirus</button>
+      <a class="button button-quiet" href="{{ url_for('antivirus.lista') }}">Cancelar</a>
+    </div>
+  </form>
+</section>
+
+<script>
+(function () {
+  var sel = document.getElementById('producto_id');
+  var precio = document.getElementById('precio');
+  if (!sel || !precio) return;
+  sel.addEventListener('change', function () {
+    var opt = sel.options[sel.selectedIndex];
+    if (opt && opt.dataset && opt.dataset.precio) {
+      precio.value = opt.dataset.precio.replace('.', ',');
+    }
+  });
+})();
+</script>
+{% endblock %}

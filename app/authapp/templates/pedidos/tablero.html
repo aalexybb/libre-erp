@@ -1,0 +1,462 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}Tablero de encargos · LIBRE-ERP{% endblock %}
+{% block search_bar %}{% endblock %}
+
+{% block content %}
+{% set colores = {'dispositivo': '#2563eb', 'repuesto': '#d97706', 'accesorio': '#16a34a'} %}
+{% set fondos = {'dispositivo': '#eff6ff', 'repuesto': '#fffbeb', 'accesorio': '#f0fdf4'} %}
+{% set bordes = {'dispositivo': '#bfdbfe', 'repuesto': '#fde68a', 'accesorio': '#bbf7d0'} %}
+{% set orden_tipos = ['repuesto', 'accesorio', 'dispositivo'] %}
+<section class="card tablero-card" style="background: {{ fondos.get(tipo, '#fff') }}; border: 2px solid {{ bordes.get(tipo, '#e2e8f0') }};">
+  <div class="head">
+    <div>
+      <span class="badge" style="background: {{ colores.get(tipo, '#2563eb') }}; color:#fff;">Encargos</span>
+      <h1>Tablero · {{ tipo_etiquetas.get(tipo, tipo) }}</h1>
+ 
+    </div>
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+      <a class="button" href="{{ url_for('pedidos.nuevo_tipo', tipo=tipo) }}" style="background:{{ colores.get(tipo,'#2563eb') }};border-color:{{ colores.get(tipo,'#2563eb') }};color:#fff;">+ Nuevo encargo</a>
+      <a class="btn-ghost" href="{{ url_for('main.index') }}">Inicio</a>
+    </div>
+  </div>
+
+  <div class="tablero-filtros">
+    {% for t in orden_tipos %}
+    {% set c = colores.get(t, '#2563eb') %}
+    {% set activo = (tipo == t) %}
+    <a class="tablero-tipo-btn {{ 'activo' if activo else '' }}"
+       href="{{ url_for('pedidos.tablero', tipo=t) }}"
+       style="--tc: {{ c }}; --tf: {{ fondos.get(t, '#fff') }}; {{ 'background:' ~ c ~ '; color:#fff; border-color:' ~ c ~ '; box-shadow:0 0 0 3px ' ~ fondos.get(t,'#fff') ~ ', 0 0 0 5px ' ~ c ~ ';' if activo else 'background:' ~ fondos.get(t,'#fff') ~ '; color:' ~ c ~ '; border-color:' ~ c ~ ';' }}">
+      <span class="tablero-tipo-dot" style="background: {{ '#fff' if activo else c }};"></span>
+      {{ tipo_etiquetas.get(t, t) }}
+      {% if activo %}<span class="tablero-tipo-actual"> (actual)</span>{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+
+  <div class="tablero">
+    {% for col in columnas %}
+    <div class="tablero-col is-collapsed" data-columna="{{ col.clave }}">
+      <button type="button" class="tablero-col-cab tablero-col-toggle" aria-expanded="false" aria-controls="col-body-{{ col.clave }}">
+        <span class="tablero-col-izq">
+          <span class="tablero-flecha" aria-hidden="true">▶</span>
+          <span class="tablero-col-titulo">{{ col.titulo }}</span>
+        </span>
+        <span class="tablero-cuenta">{{ col.total }}</span>
+      </button>
+      <div class="tablero-cards" id="col-body-{{ col.clave }}" hidden>
+        {% for e in col.encargos %}
+        <article class="tarjeta tarjeta-{{ e.tipo }}" draggable="true" data-id="{{ e.id }}"
+                 data-url="{{ url_for('pedidos.mover', encargo_id=e.id) }}"
+                 data-csrf="{{ csrf_token }}">
+          <div class="tarjeta-cab">
+            <div class="tarjeta-cab-izq">
+              <strong>{{ e.numero }}</strong>
+              <span class="tarjeta-tipo">{{ tipo_etiquetas.get(e.tipo, e.tipo) }}</span>
+            </div>
+            <button type="button" class="tarjeta-borrar" draggable="false" title="Eliminar encargo" aria-label="Eliminar {{ e.numero }}"
+                    data-del-url="{{ url_for('pedidos.eliminar', encargo_id=e.id) }}"
+                    data-csrf="{{ csrf_token }}" data-numero="{{ e.numero }}">×</button>
+          </div>
+
+          <div class="tarjeta-cliente">{{ e.cliente.nombre if e.cliente else '—' }}</div>
+          {% if e.cliente %}
+          <div class="tarjeta-dato"><span class="tarjeta-k">Tel.:</span> {{ e.telefono or e.cliente.telefono or '—' }}</div>
+          {% if e.cliente.correo %}<div class="tarjeta-dato"><span class="tarjeta-k">Correo:</span> {{ e.cliente.correo }}</div>{% endif %}
+          {% else %}
+          <div class="tarjeta-dato"><span class="tarjeta-k">Tel.:</span> {{ e.telefono or '—' }}</div>
+          {% endif %}
+
+          <div class="tarjeta-sep"></div>
+
+          {% if e.tipo == 'dispositivo' %}
+            <div class="tarjeta-dato"><span class="tarjeta-k">Quiere:</span> {{ e.movil_interes or '—' }}</div>
+            <div class="tarjeta-dato"><span class="tarjeta-k">Tiene:</span> {{ e.movil_actual or '—' }}</div>
+            <div class="tarjeta-dato"><span class="tarjeta-k">Presupuesto:</span> {{ e.presupuesto|money if e.presupuesto is not none else '—' }}</div>
+            <div class="tarjeta-dato"><span class="tarjeta-k">Fecha deseada:</span> {{ e.fecha_deseada.strftime('%d/%m/%Y') if e.fecha_deseada else '—' }}</div>
+            <div class="tarjeta-dato"><span class="tarjeta-k">Edad:</span> {{ edad_etiquetas.get(e.edad_rango, e.edad_rango) if e.edad_rango else '—' }}</div>
+          {% elif e.tipo == 'repuesto' %}
+            <div class="tarjeta-dato"><span class="tarjeta-k">Móvil:</span> {{ e.movil_repuesto or '—' }}</div>
+            <div class="tarjeta-dato"><span class="tarjeta-k">Repuesto:</span> {{ e.repuesto_desc or '—' }}</div>
+            <div class="tarjeta-dato"><span class="tarjeta-k">Precio:</span> {{ e.precio|money if e.precio is not none else '—' }}</div>
+            <div class="tarjeta-dato"><span class="tarjeta-k">Urgente:</span> {{ 'Sí' if e.urgente else 'No' }}</div>
+          {% else %}
+            <div class="tarjeta-dato"><span class="tarjeta-k">Categoría:</span> {{ categoria_accesorio_etiquetas.get(e.categoria_accesorio, e.categoria_accesorio) if e.categoria_accesorio else '—' }}</div>
+            <div class="tarjeta-dato"><span class="tarjeta-k">Dispositivo:</span> {{ e.accesorio_dispositivo or '—' }}</div>
+          {% endif %}
+
+          {% if e.notas %}<div class="tarjeta-dato tarjeta-notas"><span class="tarjeta-k">Notas:</span> {{ e.notas }}</div>{% endif %}
+
+          <div class="tarjeta-sep"></div>
+          <div class="tarjeta-dato"><span class="tarjeta-k">Estado:</span> {{ estado_etiquetas.get(e.estado, e.estado) }}</div>
+          <div class="tarjeta-dato"><span class="tarjeta-k">Creado:</span> {{ e.created_at.strftime('%d/%m/%Y %H:%M') if e.created_at else '—' }}</div>
+          {% if e.cobrado_at %}<div class="tarjeta-dato"><span class="tarjeta-k">Cobrado:</span> {{ e.cobrado_at.strftime('%d/%m/%Y %H:%M') }}</div>{% endif %}
+
+          <div class="tarjeta-pie">
+            <span class="muted">{{ e.created_at.strftime('%d/%m/%Y') if e.created_at else '' }}</span>
+            <span class="chip">{% if col.clave == 'en_reparacion' %}En taller{% else %}{{ estado_etiquetas.get(e.estado, e.estado) }}{% endif %}</span>
+          </div>
+          <div class="tarjeta-acciones">
+            {% if e.reparacion_id %}
+            <a class="button small button-quiet" href="{{ url_for('reparaciones.ficha', reparacion_id=e.reparacion_id) }}">Ver ficha</a>
+            {% endif %}
+            <a class="link" href="{{ url_for('pedidos.ficha', encargo_id=e.id) }}">Abrir</a>
+          </div>
+        </article>
+        {% endfor %}
+        {% if col.ocultos %}<p class="tablero-vacio muted">+{{ col.ocultos }} más</p>{% endif %}
+        {% if not col.total %}<p class="tablero-vacio muted">Sin encargos</p>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<style>
+.tablero-filtros {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin: 0.8rem 0 1rem;
+}
+.tablero-tipo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.6rem 1rem;
+  border-radius: 999px;
+  border: 2px solid var(--tc);
+  font-weight: 700;
+  text-decoration: none;
+  font-size: 0.95rem;
+  transition: transform .08s ease, box-shadow .12s ease;
+}
+.tablero-tipo-btn:hover { transform: translateY(-1px); }
+.tablero-tipo-btn.activo { font-size: 1rem; }
+.tablero-tipo-dot { width: 10px; height: 10px; border-radius: 999px; display: inline-block; flex: 0 0 auto; }
+.tablero-tipo-actual { font-weight: 600; font-size: 0.85em; opacity: .95; }
+
+.tablero {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(280px, 1fr);
+  gap: 0.8rem;
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+  align-items: start;
+}
+.tablero-col {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  min-height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  max-height: calc(100vh - 220px);
+}
+.tablero-col-cab {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+  padding: 0.75rem 0.9rem;
+  font-weight: 700;
+  color: #334155;
+  background: #f8fafc;
+  border: 0;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-radius: 12px;
+}
+.tablero-col-cab:hover { background: #f1f5f9; }
+.tablero-col-izq { display:flex; align-items:center; gap:.55rem; }
+.tablero-flecha { display:inline-block; font-size: .8rem; color:#64748b; transition: transform .15s ease; width: 1rem; }
+.tablero-col:not(.is-collapsed) .tablero-flecha { transform: rotate(90deg); }
+.tablero-cuenta {
+  background: #e2e8f0;
+  color: #334155;
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+  font-size: 0.8rem;
+  min-width: 1.6rem;
+  text-align: center;
+}
+.tablero-cards { padding: 0 0.65rem 0.65rem; display: flex; flex-direction: column; gap: 0.6rem; min-height: 72px; overflow-y: auto; max-height: calc(100vh - 280px); }
+.tablero-cards[hidden] { display: none !important; }
+.tablero-col.drag-over .tablero-cards { min-height: 110px; background: #eef6ff; border-radius: 0 0 10px 10px; }
+.tablero-col.drag-over .tablero-cards::after { content: 'Suelta aquí'; display:block; text-align:center; color:#3b82f6; font-size:.85rem; padding:.5rem 0; font-weight:600; }
+
+.tarjeta {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.7rem 0.75rem;
+  box-shadow: 0 1px 2px rgba(15,23,42,.04);
+  cursor: grab;
+}
+.tarjeta:active { cursor: grabbing; }
+.tarjeta.dragging { opacity: .45; }
+.tarjeta-cab { display:flex; justify-content:space-between; gap:.5rem; align-items:flex-start; margin-bottom:.25rem; }
+.tarjeta-cab-izq { display:flex; justify-content:space-between; gap:.5rem; align-items:flex-start; flex:1; min-width:0; }
+.tarjeta-borrar { border:0; background:transparent; color:#94a3b8; font-size:1.1rem; line-height:1; padding:.1rem .25rem; cursor:pointer; border-radius:6px; flex:0 0 auto; }
+.tarjeta-borrar:hover { color:#dc2626; background:#fef2f2; }
+.tarjeta-tipo { font-size: 0.68rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; }
+.tarjeta-cliente { font-size: 0.96rem; font-weight: 700; color: #0f172a; margin-bottom: .25rem; }
+.tarjeta-dato { font-size: 0.8rem; color: #334155; margin: 0.15rem 0; line-height: 1.35; word-break: break-word; }
+.tarjeta-k { color: #64748b; font-weight: 600; }
+.tarjeta-notas { white-space: pre-wrap; }
+.tarjeta-sep { height: 1px; background: #e8edf3; margin: .4rem 0; }
+.tarjeta-pie { display:flex; justify-content:space-between; align-items:center; gap:.5rem; margin-top:.45rem; font-size:.78rem; }
+.tarjeta-acciones { display: flex; align-items: center; gap: 0.45rem; margin-top: 0.55rem; flex-wrap: wrap; }
+.tarjeta-acciones form { margin: 0; }
+.tarjeta-vacio { margin: 0.5rem 0.2rem 0; font-size: 0.85rem; text-align: center; }
+.tablero-col.drag-over { background: #eef6ff; border-color: #93c5fd; }
+
+.tarjeta-repuesto { border-left: 4px solid #d97706; }
+.tarjeta-accesorio { border-left: 4px solid #16a34a; }
+.tarjeta-dispositivo { border-left: 4px solid #2563eb; }
+
+@media (max-width: 800px) {
+  .tablero { grid-auto-columns: minmax(260px, 85vw); }
+}
+</style>
+
+<script>
+(function () {
+  var csrf = {{ csrf_token|tojson }};
+
+  // --- Plegar / desplegar columnas ---
+  document.querySelectorAll('.tablero-col-toggle').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var col = btn.closest('.tablero-col');
+      var body = col.querySelector('.tablero-cards');
+      var collapsed = col.classList.toggle('is-collapsed');
+      btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      body.hidden = collapsed;
+    });
+  });
+
+  // --- Eliminar encargo ---
+  document.querySelectorAll('.tarjeta-borrar').forEach(function (btn) {
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      var numero = btn.dataset.numero || 'este encargo';
+      var hacer = function () {
+        var fd = new FormData();
+        fd.append('csrf_token', btn.dataset.csrf);
+        fd.append('ajax', '1');
+        fetch(btn.dataset.delUrl, { method:'POST', body: fd, credentials:'same-origin', headers:{'X-Requested-With':'fetch'} })
+          .then(function (r) { return r.json().catch(function(){ return {}; }); })
+          .then(function (datos) {
+            if (datos && datos.ok) { window.location.reload(); return; }
+            dialogo((datos && datos.error) || 'No se pudo eliminar el encargo.', false);
+          })
+          .catch(function(){ dialogo('No se pudo eliminar el encargo.', false); });
+      };
+      if (typeof window.erpConfirm === 'function') {
+        window.erpConfirm('¿Eliminar ' + numero + '? Esta acción no se puede deshacer.', { title: 'Eliminar encargo', okText: 'Eliminar', cancelText: 'Cancelar' })
+          .then(function (ok) { if (ok) hacer(); });
+      } else if (confirm('¿Eliminar ' + numero + '?')) {
+        hacer();
+      }
+    });
+  });
+
+  // --- Drag & drop ---
+  var arrastrada = null;
+  var tablero = document.querySelector('.tablero');
+  var autoScrollX = 0;
+  var autoScrollY = 0;
+  var autoScrollCol = null;
+  var autoScrollFrame = null;
+
+  function pararAutoScroll() {
+    autoScrollX = 0;
+    autoScrollY = 0;
+    autoScrollCol = null;
+    if (autoScrollFrame) { cancelAnimationFrame(autoScrollFrame); autoScrollFrame = null; }
+  }
+  function bucleAutoScroll() {
+    var activo = false;
+    if (tablero && autoScrollX) { tablero.scrollLeft += autoScrollX; activo = true; }
+    if (autoScrollCol && autoScrollY) { autoScrollCol.scrollTop += autoScrollY; activo = true; }
+    if (activo) { autoScrollFrame = requestAnimationFrame(bucleAutoScroll); }
+    else { autoScrollFrame = null; }
+  }
+  function actualizarAutoScroll(clientX, clientY) {
+    if (!tablero || !arrastrada) { pararAutoScroll(); return; }
+    var r = tablero.getBoundingClientRect();
+    var margen = 90;
+    var vel = 18;
+    if (clientX < r.left + margen) autoScrollX = -vel;
+    else if (clientX > r.right - margen) autoScrollX = vel;
+    else autoScrollX = 0;
+
+    autoScrollY = 0;
+    autoScrollCol = null;
+    var el = document.elementFromPoint(clientX, clientY);
+    var col = el ? el.closest('.tablero-col') : null;
+    var cards = col ? col.querySelector('.tablero-cards:not([hidden])') : null;
+    if (cards) {
+      var rc = cards.getBoundingClientRect();
+      var m2 = 50;
+      if (clientY < rc.top + m2) { autoScrollY = -vel; autoScrollCol = cards; }
+      else if (clientY > rc.bottom - m2) { autoScrollY = vel; autoScrollCol = cards; }
+    }
+    if ((autoScrollX || autoScrollY) && !autoScrollFrame) autoScrollFrame = requestAnimationFrame(bucleAutoScroll);
+    if (!autoScrollX && !autoScrollY) pararAutoScroll();
+  }
+
+  if (tablero) {
+    tablero.addEventListener('dragover', function (e) { actualizarAutoScroll(e.clientX, e.clientY); });
+  }
+
+  function tituloColumna(clave) {
+    var cab = document.querySelector('.tablero-col[data-columna="' + clave + '"] .tablero-col-titulo');
+    return cab ? cab.textContent.trim() : clave;
+  }
+
+  function contar(col) {
+    var n = col.querySelectorAll('.tarjeta').length;
+    var cuenta = col.querySelector('.tablero-cuenta');
+    if (cuenta) cuenta.textContent = n;
+  }
+
+  function asegurarAbierta(col) {
+    if (!col || !col.classList.contains('is-collapsed')) return;
+    col.classList.remove('is-collapsed');
+    var btn = col.querySelector('.tablero-col-toggle');
+    var body = col.querySelector('.tablero-cards');
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+    if (body) body.hidden = false;
+  }
+
+  document.querySelectorAll('.tarjeta').forEach(function (t) {
+    t.addEventListener('dragstart', function (e) {
+      arrastrada = t;
+      t.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', t.dataset.id || ''); } catch (err) {}
+    });
+    t.addEventListener('dragend', function () {
+      t.classList.remove('dragging');
+      arrastrada = null;
+      pararAutoScroll();
+      document.querySelectorAll('.tablero-col').forEach(function (c) { c.classList.remove('drag-over'); });
+    });
+  });
+
+  document.querySelectorAll('.tablero-col').forEach(function (col) {
+    col.addEventListener('dragover', function (e) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      col.classList.add('drag-over');
+      asegurarAbierta(col);
+    });
+    col.addEventListener('dragleave', function (e) {
+      if (!col.contains(e.relatedTarget)) col.classList.remove('drag-over');
+    });
+    col.addEventListener('drop', function (e) {
+      e.preventDefault();
+      col.classList.remove('drag-over');
+      asegurarAbierta(col);
+      if (arrastrada) mover(arrastrada, col.dataset.columna);
+    });
+  });
+
+  function dialogo(msg, recargar) {
+    if (typeof window.erpConfirm === 'function') {
+      window.erpConfirm(msg, { title: 'Aviso', okText: 'Aceptar', cancelText: null })
+        .then(function () { if (recargar) window.location.reload(); });
+    } else {
+      alert(msg);
+      if (recargar) window.location.reload();
+    }
+  }
+
+  function mover(tarjeta, columna) {
+    if (!columna) return;
+    var colOrigen = tarjeta.closest('.tablero-col');
+    if (colOrigen && colOrigen.dataset.columna === columna) return;
+    var numero = (tarjeta.querySelector('.tarjeta-cab strong') || {}).textContent || 'este encargo';
+    var mensaje = '¿Mover ' + numero + ' a «' + tituloColumna(columna) + '»?';
+    if (columna === 'en_reparacion') {
+      mensaje = '¿Mover ' + numero + ' a «En taller»? Se creará (o abrirá) su ficha de reparación.';
+    }
+    var hacer = function () {
+      var fd = new FormData();
+      fd.append('csrf_token', tarjeta.dataset.csrf);
+      fd.append('columna', columna);
+      fd.append('ajax', '1');
+      fetch(tarjeta.dataset.url, {
+        method: 'POST',
+        body: fd,
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'fetch' }
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; });
+      }).then(function (datos) {
+        if (datos && datos.redirect) { window.location.href = datos.redirect; return; }
+        if (datos && datos.ok) {
+          var colDestino = document.querySelector('.tablero-col[data-columna="' + columna + '"]');
+          var listaDestino = colDestino ? colDestino.querySelector('.tablero-cards') : null;
+          if (listaDestino) {
+            var vacio = listaDestino.querySelector('.tablero-vacio:not([data-mas])');
+            // Quitar aviso "Sin encargos" si existe
+            listaDestino.querySelectorAll('.tablero-vacio').forEach(function (v) {
+              if (v.textContent.indexOf('Sin encargos') !== -1) v.remove();
+            });
+            listaDestino.insertBefore(tarjeta, listaDestino.firstChild);
+            // Actualizar chip de estado
+            var chip = tarjeta.querySelector('.tarjeta-pie .chip');
+            if (chip) chip.textContent = (columna === 'en_reparacion') ? 'En taller' : (datos.etiqueta || chip.textContent);
+            // Actualizar línea "Estado:" dentro de la tarjeta
+            tarjeta.querySelectorAll('.tarjeta-dato').forEach(function (d) {
+              var k = d.querySelector('.tarjeta-k');
+              if (k && k.textContent.indexOf('Estado') !== -1) {
+                d.innerHTML = '<span class="tarjeta-k">Estado:</span> ' + ((columna === 'en_reparacion') ? 'En taller' : (datos.etiqueta || ''));
+              }
+            });
+            if (colOrigen) contar(colOrigen);
+            contar(colDestino);
+            asegurarAbierta(colDestino);
+            // Si la columna origen quedó vacía, mostrar mensaje
+            if (colOrigen) {
+              var origenLista = colOrigen.querySelector('.tablero-cards');
+              if (origenLista && !origenLista.querySelector('.tarjeta') && !origenLista.querySelector('.tablero-vacio')) {
+                var p = document.createElement('p');
+                p.className = 'tablero-vacio muted';
+                p.textContent = 'Sin encargos';
+                origenLista.appendChild(p);
+              }
+            }
+          } else {
+            window.location.reload();
+          }
+          if (datos.aviso) { dialogo(datos.aviso, false); }
+          return;
+        }
+        dialogo((datos && datos.error) || 'No se pudo mover el encargo.', false);
+      }).catch(function () {
+        dialogo('No se pudo mover el encargo.', false);
+      });
+    };
+
+    if (typeof window.erpConfirm === 'function') {
+      window.erpConfirm(mensaje, { title: 'Mover encargo', okText: 'Mover', cancelText: 'Cancelar' })
+        .then(function (ok) { if (ok) hacer(); });
+    } else if (confirm(mensaje)) {
+      hacer();
+    }
+  }
+})();
+</script>
+{% endblock %}

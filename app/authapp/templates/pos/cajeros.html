@@ -1,0 +1,141 @@
+{% extends "pos/base_pos.html" %}
+{% block title %}Cajeros · POS{% endblock %}
+
+{% block pos_content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">POS</span>
+      <h1>Cajeros</h1>
+      <p class="subtitle">
+        Cada cajero entra con su PIN de 4 dígitos y tiene sus propios permisos.
+      </p>
+    </div>
+    <a class="btn-ghost" href="{{ url_for('pos.entrada') }}">Volver</a>
+  </div>
+
+  {# ------------------------------------------------------------ alta #}
+  <div class="pos-panel">
+    <h2 class="section-title">Nuevo cajero</h2>
+    <form method="post" action="{{ url_for('pos.cajeros') }}" class="form" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field-row">
+        <div class="field">
+          <label for="c-nombre">Nombre *</label>
+          <input id="c-nombre" name="nombre" required maxlength="60" placeholder="Ej.: María">
+        </div>
+        <div class="field field-pin">
+          <label for="c-pin">PIN de 4 dígitos *</label>
+          <input id="c-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}"
+                 maxlength="4" required autocomplete="off" class="pin-input" placeholder="••••">
+        </div>
+      </div>
+
+      <fieldset class="field-checks">
+        <legend>Permisos</legend>
+        {% for clave, texto in permisos.items() %}
+        <label class="check">
+          <input type="checkbox" name="{{ clave }}" value="1" checked>
+          <span>Puede {{ texto }}</span>
+        </label>
+        {% endfor %}
+      </fieldset>
+
+      <div class="form-actions">
+        <button type="submit">Crear cajero</button>
+      </div>
+    </form>
+  </div>
+
+  {# ---------------------------------------------------------- listado #}
+  <h2 class="section-title">Cajeros dados de alta</h2>
+  {% if cajeros %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Nombre</th>
+          <th>PIN</th>
+          <th>Permisos</th>
+          <th class="col-num">Tickets cobrados</th>
+          <th>Estado</th>
+          <th class="col-acciones">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in cajeros %}
+        <tr>
+          <td><strong>{{ c.nombre }}</strong></td>
+          <td><code>{{ '•' * 4 }}</code></td>
+          <td>
+            {% set ns = namespace(hay=False) %}
+            {% for clave, texto in permisos.items() %}
+              {% if c|attr(clave) %}
+                {% set ns.hay = True %}
+                <span class="chip chip-neutral">{{ texto }}</span>
+              {% endif %}
+            {% endfor %}
+            {% if not ns.hay %}<span class="muted">Sin permisos</span>{% endif %}
+          </td>
+          <td class="col-num">{{ ventas.get(c.id, 0) }}</td>
+          <td>
+            <span class="chip {{ 'chip-on' if c.activo else 'chip-off' }}">
+              {{ 'Activo' if c.activo else 'Baja' }}
+            </span>
+          </td>
+          <td class="col-acciones">
+            <details class="row-detalle">
+              <summary class="link">Editar</summary>
+              <form method="post" action="{{ url_for('pos.cajero_editar', cajero_id=c.id) }}"
+                    class="form form-inline-detalle">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="field-row">
+                  <div class="field">
+                    <label>Nombre</label>
+                    <input name="nombre" value="{{ c.nombre }}" required maxlength="60">
+                  </div>
+                  <div class="field field-pin">
+                    <label>PIN</label>
+                    <input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}"
+                           maxlength="4" value="{{ c.pin }}" required autocomplete="off">
+                  </div>
+                </div>
+                <fieldset class="field-checks">
+                  <legend>Permisos</legend>
+                  {% for clave, texto in permisos.items() %}
+                  <label class="check">
+                    <input type="checkbox" name="{{ clave }}" value="1"
+                           {{ 'checked' if c|attr(clave) else '' }}>
+                    <span>Puede {{ texto }}</span>
+                  </label>
+                  {% endfor %}
+                </fieldset>
+                <label class="check">
+                  <input type="checkbox" name="activo" value="1" {{ 'checked' if c.activo else '' }}>
+                  <span>Activo (puede entrar con su PIN)</span>
+                </label>
+                <div class="form-actions">
+                  <button type="submit">Guardar</button>
+                </div>
+              </form>
+            </details>
+            <form method="post"
+                  action="{{ url_for('pos.cajero_eliminar', cajero_id=c.id) }}"
+                  data-confirm="¿Eliminar el cajero «{{ c.nombre }}»? Si tiene historial se desactivará en su lugar.">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="link link-danger">Eliminar</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-foot">{{ cajeros|length }} cajero{{ 's' if cajeros|length != 1 }}</p>
+  {% else %}
+  <div class="empty">
+    <p>Todavía no hay cajeros: crea el primero arriba.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

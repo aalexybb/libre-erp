@@ -1,0 +1,276 @@
+<!doctype html>
+{# Factura A4 del ticket: se imprime con window.print() y se puede enviar
+   por correo. Si el ticket no tiene cliente, se ofrece seleccionarlo o
+   crearlo antes de enseñarla. #}
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{{ 'Factura rectificativa' if es_rectificativa else 'Factura' }} {{ numero }} · {{ empresa.marca }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ static_v }}">
+</head>
+<body class="body-factura">
+  <div class="factura-hoja">
+    <header class="factura-cab">
+      <div class="factura-empresa">
+        <img class="factura-logo"
+             src="{{ url_for('static', filename=empresa.logo) }}"
+             alt="{{ empresa.marca }}">
+        <h1>{{ empresa.marca }}</h1>
+        <p>{{ empresa.lema }}</p>
+      </div>
+      <div class="factura-empresa-datos">
+        <strong>{{ empresa.nombre }}</strong>
+        <span>NIF: {{ empresa.nif }}</span>
+        <span>{{ empresa.direccion }}</span>
+        <span>{{ empresa.ciudad }}</span>
+        <span>{{ empresa.provincia }}</span>
+      </div>
+    </header>
+
+    <div class="factura-titulo">
+      <h2>{{ 'Factura rectificativa' if es_rectificativa else 'Factura' }}</h2>
+      <span class="factura-numero">{{ numero }}</span>
+    </div>
+
+    <div class="factura-partes">
+      <div class="factura-cliente">
+        <h3>Factura a</h3>
+        {% if ticket.cliente %}
+        <p class="factura-cliente-nombre">{{ ticket.cliente.nombre }}</p>
+        {% if ticket.cliente.dni %}<p>NIF/DNI: {{ ticket.cliente.dni }}</p>{% endif %}
+        {% if ticket.cliente.direccion %}<p>{{ ticket.cliente.direccion }}</p>{% endif %}
+        {% if ticket.cliente.correo %}<p>{{ ticket.cliente.correo }}</p>{% endif %}
+        {% else %}
+        <p class="muted">Sin cliente</p>
+        {% endif %}
+      </div>
+      <table class="factura-meta">
+        <tr><th>Fecha de factura</th>
+            <td>{{ (ticket.cobrado_at or ticket.created_at) | fecha_hora }}</td></tr>
+        <tr><th>Fecha de vencimiento</th>
+            <td>{{ (ticket.cobrado_at or ticket.created_at) | fecha_hora }}</td></tr>
+        <tr><th>Referencia</th><td>Ticket {{ ticket.numero }}</td></tr>
+        {% if es_rectificativa %}
+        <tr><th>Rectifica a</th>
+            <td>
+              {% if ticket_rectificado %}
+                {{ numero_rectificada }}
+                ({{ (ticket_rectificado.cobrado_at or ticket_rectificado.created_at) | fecha_hora }})
+              {% else %}—{% endif %}
+            </td></tr>
+        {% if ticket.tipo_rectificativa or ticket.causa_rectificativa or ticket.motivo_rectificativa %}
+        <tr><th>Tipo/Causa</th><td>{{ ticket.tipo_rectificativa or 'I' }}{% if ticket.causa_rectificativa or ticket.motivo_rectificativa %} · {{ ticket.causa_rectificativa or ticket.motivo_rectificativa }}{% endif %}</td></tr>
+        {% endif %}
+        {% endif %}
+        <tr><th>Estado</th>
+            <td>{% if ticket.estado == 'anulado' %}Anulada{% else %}Cobrada{% endif %}</td></tr>
+      </table>
+    </div>
+
+    <table class="factura-lineas">
+      <thead>
+        <tr>
+          <th>Descripción</th>
+          <th>Cantidad</th>
+          <th>Precio unitario</th>
+          <th>IVA</th>
+          <th>Importe</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for linea in ticket.lineas %}
+        <tr>
+          <td class="f-linea-nombre">
+            {{ linea.producto.nombre if linea.producto else linea.descripcion }}
+            {% if linea.variante_texto %}<br><small>{{ linea.variante_texto }}</small>{% endif %}
+            {% if linea.serie %}<br><small>NS/IMEI: {{ linea.serie.numero_serie }}</small>{% endif %}
+          </td>
+          <td>{{ linea.cantidad | cantidad }}</td>
+          <td>{{ linea.precio_unitario | money }}</td>
+          <td>{{ linea.impuesto_pct | pct }}</td>
+          <td class="f-importe">{{ linea.total | money }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="muted">Sin productos.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="factura-totales">
+      <div><span>Importe base</span><strong>{{ base | money }}</strong></div>
+      {% if ticket.descuento_total %}
+      <div><span>Descuentos</span><strong>−{{ ticket.descuento_total | money }}</strong></div>
+      {% endif %}
+      <div><span>IVA incluido</span><strong>{{ ticket.impuesto_total | money }}</strong></div>
+      <div class="f-total"><span>Total</span><strong>{{ ticket.total | money }}</strong></div>
+      {% if ticket.estado != 'anulado' %}
+      <div><span>{{ 'Reembolsado' if es_rectificativa else 'Pagado' }}
+        {%- if ticket.metodo_pago %} con {{ ticket.metodo_pago.nombre }}{% else %} al contado{% endif %}
+      </span><strong>{{ ticket.total | money }}</strong></div>
+      <div><span>Importe adeudado</span><strong>0,00 €</strong></div>
+      {% endif %}
+    </div>
+
+    <p class="factura-gracias">Gracias por su compra.</p>
+  </div>
+
+  {# ==================== solo en pantalla (nunca se imprime) ========= #}
+  <div class="factura-pie no-print">
+    {% if rectificativas %}
+    <div class="card" style="margin:0 0 1rem; padding:.8rem;">
+      <strong>Facturas rectificativas emitidas</strong>
+      <ul style="margin:.4rem 0 0; padding-left:1.2rem;">
+        {% for r in rectificativas %}
+        <li><a href="{{ url_for('pos.factura_imprimir', ticket_id=r.id) }}">{{ r.numero }}</a> · {{ r.total|money }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if enviado %}
+    <p class="ticket-aviso ticket-ok">Factura enviada a <strong>{{ enviado }}</strong></p>
+    {% elif error_envio %}
+    <p class="ticket-aviso ticket-fallo">{{ error_envio }}</p>
+    {% endif %}
+
+    <div class="ticket-pie-fila">
+      <a class="button" href="{{ url_for('pos.venta') }}">Volver a la venta</a>
+      {% if ticket.cliente %}
+      <a class="button secondary" target="_blank"
+         href="{{ url_for('pos.factura_pdf', ticket_id=ticket.id) }}">Imprimir factura (PDF)</a>
+      {% endif %}
+
+      {% if ticket.cliente and ticket.cliente.correo %}
+      {# El cliente ya tiene correo: se envía directo, sin preguntar #}
+      <form method="post" class="ticket-enviar"
+            action="{{ url_for('pos.factura_enviar', ticket_id=ticket.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="correo" value="{{ ticket.cliente.correo }}">
+        <button type="submit">Enviar por correo a {{ ticket.cliente.correo }}</button>
+      </form>
+      {% else %}
+      <form method="post" class="ticket-enviar"
+            action="{{ url_for('pos.factura_enviar', ticket_id=ticket.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="email" name="correo" required
+               placeholder="correo@ejemplo.com"
+               value="{{ correo or '' }}"
+               aria-label="Correo electrónico al que enviar la factura">
+        <button type="submit">Enviar por correo</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  {# ============== sin cliente: escoger o crear (como en el POS) ===== #}
+  {% if not ticket.cliente %}
+  <div class="modal-overlay" id="modal-factura-cliente">
+    <div class="modal modal-ancha">
+      <h3 class="modal-titulo">La factura necesita un cliente</h3>
+      <p class="modal-texto">Selecciona un cliente existente o crea uno nuevo para facturar este ticket.</p>
+
+      <input type="search" id="factura-cliente-buscar" class="factura-buscar"
+             placeholder="Buscar por nombre, DNI o correo" aria-label="Buscar cliente">
+      <ul class="lista-clientes" id="factura-cliente-lista">
+        {% for c in clientes %}
+        <li data-texto="{{ c.nombre }} {{ c.dni or '' }} {{ c.correo or '' }}">
+          <form method="post" action="{{ url_for('pos.factura_cliente', ticket_id=ticket.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="cliente_id" value="{{ c.id }}">
+            <button type="submit" class="lista-cliente-opcion">
+              <strong>{{ c.nombre }}</strong>
+              <small class="muted">{{ c.dni or '' }} {{ c.correo or '' }}</small>
+            </button>
+          </form>
+        </li>
+        {% else %}
+        <li class="muted">Todavía no hay clientes.</li>
+        {% endfor %}
+      </ul>
+
+      <h4 class="factura-subtitulo">Cliente nuevo</h4>
+      <form id="form-factura-cliente" class="form factura-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="field"><label for="fc-nombre">Nombre *</label>
+          <input id="fc-nombre" name="nombre" required></div>
+        <div class="field"><label for="fc-dni">DNI / NIF</label>
+          <input id="fc-dni" name="dni"></div>
+        <div class="field"><label for="fc-telefono">Teléfono</label>
+          <input id="fc-telefono" name="telefono"></div>
+        <div class="field"><label for="fc-correo">Correo</label>
+          <input id="fc-correo" name="correo" type="email"></div>
+        <div class="field"><label for="fc-direccion">Dirección</label>
+          <input id="fc-direccion" name="direccion"></div>
+        <div class="modal-actions">
+          <button type="button" class="button button-quiet"
+                  id="factura-cliente-cancelar">Cancelar</button>
+          <button type="submit">Crear y facturar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+
+  <script>
+    // La factura se encoge para que, con los botones debajo, no haga scroll
+    // (salvo que haya que buscar un cliente).
+    function ajustarFactura() {
+      var hoja = document.querySelector(".factura-hoja");
+      if (!hoja) return;
+      var pie = document.querySelector(".factura-pie");
+      var altoPie = pie ? pie.getBoundingClientRect().height : 0;
+      var disponible = window.innerHeight - altoPie - 16;
+      var alto = hoja.getBoundingClientRect().height;
+      if (alto > disponible && disponible > 220) {
+        hoja.style.zoom = (disponible / alto).toFixed(3);
+      } else {
+        hoja.style.zoom = "";
+      }
+    }
+    window.addEventListener("load", ajustarFactura);
+    window.addEventListener("resize", ajustarFactura);
+
+    // Filtro de clientes (igual que en el POS).
+    var buscar = document.getElementById("factura-cliente-buscar");
+    if (buscar) {
+      buscar.addEventListener("input", function () {
+        var q = buscar.value.trim().toLowerCase();
+        document.querySelectorAll("#factura-cliente-lista li").forEach(function (li) {
+          if (!li.hasAttribute("data-texto")) return;
+          var texto = li.getAttribute("data-texto").toLowerCase();
+          li.hidden = q ? texto.indexOf(q) < 0 : false;
+        });
+      });
+    }
+
+    // Alta rápida de cliente y vuelta a la factura.
+    var formRapido = document.getElementById("form-factura-cliente");
+    if (formRapido) {
+      formRapido.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        fetch("/pos/api/clientes", {
+          method: "POST",
+          body: new FormData(formRapido),
+          headers: { Accept: "application/json" }
+        }).then(function (r) {
+          return r.json().then(function (d) { return { ok: r.ok, datos: d }; });
+        }).then(function (res) {
+          if (res.ok && res.datos && res.datos.ok) {
+            location.href = "?cliente=1";
+            return;
+          }
+          alert(res.datos && res.datos.error ? res.datos.error : "No se pudo crear el cliente.");
+        }).catch(function () { alert("No se pudo crear el cliente."); });
+      });
+    }
+
+    var cancelar = document.getElementById("factura-cliente-cancelar");
+    if (cancelar) {
+      cancelar.addEventListener("click", function () {
+        document.getElementById("modal-factura-cliente").hidden = true;
+      });
+    }
+  </script>
+</body>
+</html>

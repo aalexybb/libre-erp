@@ -1,0 +1,101 @@
+<!doctype html>
+{# Cuerpo del correo con el ticket. HTML simple y con estilos en línea:
+   es lo que mejor se ve en Gmail, Outlook y el móvil. #}
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ticket {{ ticket.numero }} · {{ empresa.marca }}</title>
+</head>
+<body style="margin:0;padding:24px;background:#f1f5f9;
+             font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
+  <div style="max-width:520px;margin:0 auto;background:#fff;border-radius:10px;
+              padding:24px;">
+
+    <div style="text-align:center;">
+      <img src="cid:logo-empresa" alt="{{ empresa.marca }}"
+           width="90" height="90" style="border:0;">
+      <h1 style="margin:12px 0 2px;font-size:20px;letter-spacing:0.04em;
+                 text-transform:uppercase;">{{ empresa.marca }}</h1>
+      <p style="margin:0;color:#475569;font-size:14px;">
+        {{ empresa.lema }}
+      </p>
+      <p style="margin:10px 0 0;color:#64748b;font-size:13px;">
+        Ticket {{ ticket.numero }}
+        {% if ticket.cobrado_at or ticket.created_at %}
+        · {{ (ticket.cobrado_at or ticket.created_at) | fecha_hora }}
+        {% endif %}
+      </p>
+      {% if ticket.cliente %}
+      <p style="margin:4px 0 0;color:#64748b;font-size:13px;">
+        Cliente: {{ ticket.cliente.nombre }}
+      </p>
+      {% endif %}
+    </div>
+
+    <hr style="border:0;border-top:1px dashed #cbd5e1;margin:18px 0;">
+
+    <table style="width:100%;border-collapse:collapse;font-size:14px;">
+      {% for linea in ticket.lineas %}
+      <tr>
+        <td style="padding:7px 0;vertical-align:top;">
+          <strong>
+            {{ linea.producto.nombre if linea.producto else linea.descripcion }}
+          </strong><br>
+          {% if linea.variante_texto or linea.serie %}
+          <span style="color:#0f172a;font-size:12px;font-weight:bold;">
+            {{ linea.variante_texto }}{% if linea.variante_texto and linea.serie %} · {% endif %}
+            {% if linea.serie %}NS/IMEI: {{ linea.serie.numero_serie }}{% endif %}
+          </span><br>
+          {% endif %}
+          <span style="color:#64748b;font-size:12px;">
+            {{ linea.cantidad | cantidad }} × {{ linea.precio_unitario | money }}
+            {% if linea.descuento_pct %} · dto {{ linea.descuento_pct | pct }}{% endif %}
+          </span>
+        </td>
+        <td style="padding:7px 0;text-align:right;white-space:nowrap;
+                  vertical-align:top;">
+          <strong>{{ linea.total | money }}</strong>
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+
+    <hr style="border:0;border-top:1px dashed #cbd5e1;margin:18px 0;">
+
+    <table style="width:100%;border-collapse:collapse;font-size:14px;">
+      <tr>
+        <td style="padding:3px 0;color:#475569;">Subtotal</td>
+        <td style="padding:3px 0;text-align:right;">{{ ticket.subtotal | money }}</td>
+      </tr>
+      {% if ticket.descuento_total %}
+      <tr>
+        <td style="padding:3px 0;color:#475569;">Descuentos</td>
+        <td style="padding:3px 0;text-align:right;">−{{ ticket.descuento_total | money }}</td>
+      </tr>
+      {% endif %}
+      <tr>
+        <td style="padding:3px 0;color:#475569;">IVA incluido</td>
+        <td style="padding:3px 0;text-align:right;">{{ ticket.impuesto_total | money }}</td>
+      </tr>
+      <tr>
+        <td style="padding-top:10px;border-top:2px solid #0f172a;font-weight:bold;
+                   font-size:17px;">Total</td>
+        <td style="padding-top:10px;border-top:2px solid #0f172a;text-align:right;
+                   font-weight:bold;font-size:17px;">{{ ticket.total | money }}</td>
+      </tr>
+    </table>
+
+    {% if ticket.metodo_pago %}
+    <p style="text-align:center;color:#475569;font-size:13px;margin:16px 0 0;">
+      Pagado con {{ ticket.metodo_pago.nombre }}
+      {% if ticket.cambio is not none %} · Cambio {{ ticket.cambio | money }}{% endif %}
+    </p>
+    {% endif %}
+
+    <p style="text-align:center;color:#94a3b8;font-size:12px;margin:18px 0 0;">
+      Gracias por su compra · {{ empresa.marca }} · {{ empresa.lema }}
+    </p>
+  </div>
+</body>
+</html>

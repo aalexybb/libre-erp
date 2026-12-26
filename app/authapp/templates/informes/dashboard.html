@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}Informes y gestión · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Informes y gestión</span>
+      <h1>Dashboard</h1>
+      <p class="subtitle">Resumen operativo y de ventas del periodo seleccionado.</p>
+    </div>
+    <a class="btn-ghost" href="{{ url_for('main.index') }}">Inicio</a>
+  </div>
+
+  <form method="get" class="form" style="margin-top:.8rem;">
+    <div class="field-row">
+      <div class="field">
+        <label for="desde">Desde</label>
+        <input id="desde" name="desde" type="date" value="{{ desde }}">
+      </div>
+      <div class="field">
+        <label for="hasta">Hasta</label>
+        <input id="hasta" name="hasta" type="date" value="{{ hasta }}">
+      </div>
+      <div class="field" style="align-self:flex-end; display:flex; gap:.4rem; flex-wrap:wrap;">
+        <button type="submit">Actualizar</button>
+        <a class="button small button-quiet" href="{{ url_for('informes.export_facturas_csv', desde=desde, hasta=hasta) }}">Exportar CSV</a>
+        <a class="button small button-quiet" href="{{ url_for('informes.export_facturas_xlsx', desde=desde, hasta=hasta) }}">Exportar Excel</a>
+        <a class="button small button-quiet" href="{{ url_for('informes.export_facturas_pdf', desde=desde, hasta=hasta) }}">Exportar PDF</a>
+      </div>
+    </div>
+  </form>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:.8rem;margin-top:1rem;">
+    <div class="card" style="padding:1rem;"><div class="muted">Ventas netas (periodo)</div><div style="font-size:1.5rem;font-weight:700;">{{ ventas_total|money }}</div></div>
+    <div class="card" style="padding:1rem;"><div class="muted">Tickets cobrados</div><div style="font-size:1.5rem;font-weight:700;">{{ n_ventas }}</div></div>
+    <div class="card" style="padding:1rem;"><div class="muted">Ticket medio</div><div style="font-size:1.5rem;font-weight:700;">{{ ticket_medio|money }}</div></div>
+    <div class="card" style="padding:1rem;"><div class="muted">Devoluciones</div><div style="font-size:1.5rem;font-weight:700;">{{ n_devoluciones }} <small class="muted">({{ devol_total|money }})</small></div></div>
+    <div class="card" style="padding:1rem;"><div class="muted">Rectificativas</div><div style="font-size:1.5rem;font-weight:700;">{{ rectificativas|length }} <small class="muted">({{ total_rectificado|money }})</small></div></div>
+    <div class="card" style="padding:1rem;"><div class="muted">Reparaciones (creadas)</div><div style="font-size:1.5rem;font-weight:700;">{{ n_reps_periodo }}</div></div>
+    <div class="card" style="padding:1rem;"><div class="muted">Reparaciones entregadas</div><div style="font-size:1.5rem;font-weight:700;">{{ n_reps_entregadas }}</div></div>
+    <div class="card" style="padding:1rem;"><div class="muted">Ingresos reparaciones entregadas</div><div style="font-size:1.5rem;font-weight:700;">{{ ingresos_reparaciones|money }}</div></div>
+    <div class="card" style="padding:1rem;"><div class="muted">Clientes totales</div><div style="font-size:1.5rem;font-weight:700;">{{ total_clientes }}</div></div>
+  </div>
+</section>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1rem;margin-top:1rem;">
+  <section class="card">
+    <h2 style="margin-top:0;">Ventas por método de pago</h2>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Método</th><th class="col-num">Importe</th></tr></thead>
+        <tbody>
+          {% for nombre, importe in ventas_por_metodo %}
+          <tr><td>{{ nombre }}</td><td class="col-num"><strong>{{ importe|money }}</strong></td></tr>
+          {% else %}
+          <tr><td colspan="2" class="muted">Sin datos en el periodo.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 style="margin-top:0;">Reparaciones por estado</h2>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Estado</th><th class="col-num">Nº</th></tr></thead>
+        <tbody>
+          {% for estado, n in reps_por_estado %}
+          <tr><td>{{ estado }}</td><td class="col-num"><strong>{{ n }}</strong></td></tr>
+          {% else %}
+          <tr><td colspan="2" class="muted">Sin datos.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 style="margin-top:0;">Reparaciones por técnico (periodo)</h2>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Técnico</th><th class="col-num">Nº</th></tr></thead>
+        <tbody>
+          {% for nombre, n in reps_por_tecnico %}
+          <tr><td>{{ nombre }}</td><td class="col-num"><strong>{{ n }}</strong></td></tr>
+          {% else %}
+          <tr><td colspan="2" class="muted">Sin datos en el periodo.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 style="margin-top:0;">Encargos</h2>
+    <p class="muted" style="margin-top:-.2rem;">Pendientes: <strong>{{ encargos_pendientes }}</strong> · Cobrados: <strong>{{ encargos_cobrados }}</strong></p>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Estado</th><th class="col-num">Nº</th></tr></thead>
+        <tbody>
+          {% for estado, n in encargos_por_estado %}
+          <tr><td>{{ estado }}</td><td class="col-num"><strong>{{ n }}</strong></td></tr>
+          {% else %}
+          <tr><td colspan="2" class="muted">Sin datos.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<section class="card" style="margin-top:1rem;">
+  <h2 style="margin-top:0;">Top productos/servicios vendidos (periodo)</h2>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Descripción</th><th class="col-num">Cantidad</th><th class="col-num">Importe</th></tr></thead>
+      <tbody>
+        {% for desc, cant, imp in top_productos %}
+        <tr>
+          <td>{{ desc }}</td>
+          <td class="col-num">{{ cant }}</td>
+          <td class="col-num"><strong>{{ imp|money }}</strong></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3" class="muted">Sin ventas en el periodo.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card" style="margin-top:1rem;">
+  <h2 style="margin-top:0;">Facturas rectificativas (periodo)</h2>
+  <p class="muted" style="margin-top:-.2rem;">Total rectificado: <strong>{{ total_rectificado|money }}</strong></p>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Rectificativa</th><th>Fecha</th><th>Cliente</th><th>Rectifica a</th><th>Tipo/Causa</th><th class="col-num">Total</th><th></th></tr></thead>
+      <tbody>
+        {% for t in rectificativas %}
+        <tr>
+          <td><strong>{{ t.numero }}</strong></td>
+          <td>{{ t.cobrado_at.strftime('%d/%m/%Y %H:%M') if t.cobrado_at else '—' }}</td>
+          <td>{{ t.cliente.nombre if t.cliente else '—' }}</td>
+          <td>{% if t.rectifica_ticket_id or t.ticket_original_id %}#{{ '%05d'|format(t.rectifica_ticket_id or t.ticket_original_id) }}{% else %}—{% endif %}</td>
+          <td>{{ t.tipo_rectificativa or 'I' }}{% if t.causa_rectificativa or t.motivo_rectificativa %} · {{ t.causa_rectificativa or t.motivo_rectificativa }}{% endif %}</td>
+          <td class="col-num"><strong>{{ t.total|money }}</strong></td>
+          <td><a class="button small button-quiet" href="{{ url_for('pos.factura_imprimir', ticket_id=t.id) }}">Ver</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="muted">No hay rectificativas en el periodo.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card" style="margin-top:1rem;">
+  <h2 style="margin-top:0;">Ajustes de facturación</h2>
+  <p class="muted" style="margin-top:-.2rem;">Series y formato de numeración. Variables: <code>{serie}</code>, <code>{year}</code>, <code>{month}</code>, <code>{id:05d}</code>.</p>
+  <form method="post" action="{{ url_for('informes.guardar_ajustes_facturas') }}" class="form" style="max-width:720px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field-row">
+      <div class="field"><label>Serie factura</label><input name="factura_serie" value="{{ ajustes.factura_serie }}"></div>
+      <div class="field"><label>Formato factura</label><input name="factura_formato" value="{{ ajustes.factura_formato }}"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label>Serie rectificativa</label><input name="rectificativa_serie" value="{{ ajustes.rectificativa_serie }}"></div>
+      <div class="field"><label>Formato rectificativa</label><input name="rectificativa_formato" value="{{ ajustes.rectificativa_formato }}"></div>
+    </div>
+    <button type="submit">Guardar ajustes</button>
+  </form>
+</section>
+
+<section class="card" style="margin-top:1rem;">
+  <h2 style="margin-top:0;">Cierres de caja (periodo)</h2>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Caja</th><th>Cierre</th><th class="col-num">Esperado</th><th class="col-num">Contado</th><th class="col-num">Diferencia</th></tr></thead>
+      <tbody>
+        {% for c in cajas %}
+        <tr>
+          <td>#{{ c.id }} · {{ c.cajero.nombre if c.cajero else '—' }}</td>
+          <td>{{ c.cerrada_at.strftime('%d/%m/%Y %H:%M') if c.cerrada_at else '—' }}</td>
+          <td class="col-num">{{ c.efectivo_esperado|money if c.efectivo_esperado is not none else '—' }}</td>
+          <td class="col-num">{{ c.conteo_efectivo|money if c.conteo_efectivo is not none else '—' }}</td>
+          <td class="col-num">
+            {% if c.diferencia is not none %}
+              <strong style="color:{{ '#16a34a' if c.diferencia == 0 else ('#b45309' if c.diferencia > 0 else '#dc2626') }};">{{ c.diferencia|money }}</strong>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="muted">No hay cierres de caja en el periodo.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,111 @@
+{% extends "pos/base_pos.html" %}
+{% block title %}Métodos de pago · POS{% endblock %}
+
+{% block pos_content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">POS</span>
+      <h1>Métodos de pago</h1>
+      <p class="subtitle">
+        Botones que salen al cobrar: efectivo, tarjeta, bizum… Los marcaste
+        como «efectivo» los cuenta el arqueo de caja.
+      </p>
+    </div>
+    <a class="btn-ghost" href="{{ url_for('pos.entrada') }}">Volver</a>
+  </div>
+
+  <div class="pos-panel">
+    <h2 class="section-title">Nuevo método</h2>
+    <form method="post" action="{{ url_for('pos.metodos') }}" class="form" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field-row">
+        <div class="field">
+          <label for="m-nombre">Nombre *</label>
+          <input id="m-nombre" name="nombre" required maxlength="40" placeholder="Ej.: Bizum">
+        </div>
+        <div class="field field-check">
+          <label class="check">
+            <input type="checkbox" name="es_efectivo" value="1">
+            <span>Es efectivo (suma en el arqueo de caja)</span>
+          </label>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit">Crear método</button>
+      </div>
+    </form>
+  </div>
+
+  <h2 class="section-title">Métodos dados de alta</h2>
+  {% if metodos %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Nombre</th>
+          <th>Efectivo</th>
+          <th class="col-num">Tickets cobrados</th>
+          <th>Estado</th>
+          <th class="col-acciones">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in metodos %}
+        <tr>
+          <td><strong>{{ m.nombre }}</strong></td>
+          <td>
+            <span class="chip {{ 'chip-on' if m.es_efectivo else 'chip-neutral' }}">
+              {{ 'Sí' if m.es_efectivo else 'No' }}
+            </span>
+          </td>
+          <td class="col-num">{{ cobros.get(m.id, 0) }}</td>
+          <td>
+            <span class="chip {{ 'chip-on' if m.activo else 'chip-off' }}">
+              {{ 'Activo' if m.activo else 'Baja' }}
+            </span>
+          </td>
+          <td class="col-acciones">
+            <details class="row-detalle">
+              <summary class="link">Editar</summary>
+              <form method="post" action="{{ url_for('pos.metodo_editar', metodo_id=m.id) }}"
+                    class="form form-inline-detalle">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="field">
+                  <label>Nombre</label>
+                  <input name="nombre" value="{{ m.nombre }}" required maxlength="40">
+                </div>
+                <label class="check">
+                  <input type="checkbox" name="es_efectivo" value="1"
+                         {{ 'checked' if m.es_efectivo else '' }}>
+                  <span>Es efectivo (suma en el arqueo)</span>
+                </label>
+                <label class="check">
+                  <input type="checkbox" name="activo" value="1" {{ 'checked' if m.activo else '' }}>
+                  <span>Activo (sale en el cobro)</span>
+                </label>
+                <div class="form-actions">
+                  <button type="submit">Guardar</button>
+                </div>
+              </form>
+            </details>
+            <form method="post"
+                  action="{{ url_for('pos.metodo_eliminar', metodo_id=m.id) }}"
+                  data-confirm="¿Eliminar el método «{{ m.nombre }}»? Si tiene cobros se desactivará en su lugar.">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="link link-danger">Eliminar</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-foot">{{ metodos|length }} método{{ 's' if metodos|length != 1 }}</p>
+  {% else %}
+  <div class="empty">
+    <p>Todavía no hay métodos de pago: crea el primero arriba.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

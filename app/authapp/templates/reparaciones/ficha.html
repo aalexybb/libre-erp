@@ -1,0 +1,1097 @@
+{% extends "base.html" %}
+{% block container_class %}container-reparacion-ficha{% endblock %}
+{% block title %}{{ rep.numero }} · Reparaciones · LIBRE-ERP{% endblock %}
+{% block search_bar %}{% endblock %}
+
+{% block content %}
+<div class="ficha-layout">
+  <div class="ficha-columna-izq">
+  <section class="card ficha-card-main">
+    <div class="head ficha-cabecera" style="margin-bottom:0.5rem;">
+      <div class="ficha-cabecera-titulo">
+        <div id="autosave-estado" class="autosave-estado" aria-live="polite"></div>
+        <a class="button button-outline" href="{{ url_for('reparaciones.nueva') }}"
+           style="display:block; width:max-content; margin:0 0 0.45rem; padding:0.35rem 0.8rem; font-size:0.85rem;">+ Nuevo</a>
+        <span class="badge">Reparaciones</span>
+        <h1>{{ rep.numero }} <small class="muted">· {{ estado_etiquetas.get(rep.estado, rep.estado) }}</small></h1>
+        <p class="subtitle">
+          Creada: {{ rep.created_at.strftime('%d/%m/%Y %H:%M') if rep.created_at else '—' }}
+        </p>
+      </div>
+
+      {# --- Cobros: viven abajo, en la caja de entrega y pago del formulario --- #}
+    </div>
+
+    {# --- Barra de acciones en línea: estado + imprimir + volver + guardar --- #}
+    <div class="ficha-acciones-linea">
+      {% for accion, nuevo, etiqueta in transiciones %}
+        {% if accion != 'entregar' %}
+        <form method="post" action="{{ url_for('reparaciones.transicion', reparacion_id=rep.id, accion=accion) }}"
+              data-guardar-primero>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit">{{ etiqueta }}</button>
+        </form>
+        {% endif %}
+      {% endfor %}
+      {% if cancelable %}
+      <form method="post" action="{{ url_for('reparaciones.transicion', reparacion_id=rep.id, accion='cancelar') }}"
+            data-guardar-primero
+            data-confirm="¿Cancelar esta reparación?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="secondary">Cancelar reparación</button>
+      </form>
+      {% endif %}
+      {% if rep.estado == 'reparado' %}
+      <form method="post" action="{{ url_for('reparaciones.whatsapp_reparado', reparacion_id=rep.id) }}"
+            data-confirm="¿Enviar al cliente el WhatsApp de «teléfono reparado con éxito»?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="secondary">WhatsApp reparado</button>
+      </form>
+      {% endif %}
+
+      <span class="ficha-acciones-sep"></span>
+
+      <a class="button button-marca" target="_blank"
+         href="{{ url_for('reparaciones.imprimir', reparacion_id=rep.id) }}">Imprimir ficha</a>
+      <form method="post" action="{{ url_for('reparaciones.agente_salir') }}" style="margin:0;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="button button-quiet">Cambiar agente</button>
+      </form>
+      <a class="button button-quiet" href="{{ volver_lista or url_for('reparaciones.lista') }}">Volver</a>
+    </div>
+
+    {% if rep.estado == 'confirmado' and rep.presupuesto_aceptado %}
+    <div class="flash flash-warning" role="status">
+      Presupuesto aceptado. Si ya estás trabajando en esta reparación, pulsa «Iniciar reparación»; si guardas detalles o solución, se marcará sola.
+    </div>
+    {% endif %}
+
+    {% if errores %}
+    <div class="flash flash-error" role="alert">Revisa los campos marcados.</div>
+    {% endif %}
+
+    {# --- Ficha editable principal --- #}
+    <form method="post" action="{{ url_for('reparaciones.guardar', reparacion_id=rep.id) }}" class="form" id="ficha-form" data-estado="{{ rep.estado }}"
+          data-transicion-url="{{ url_for('reparaciones.transicion', reparacion_id=rep.id, accion=transiciones[0][0]) if transiciones else '' }}"
+          data-transicion-label="{{ transiciones[0][2] if transiciones else '' }}"
+          data-imprimir-url="{{ url_for('reparaciones.imprimir', reparacion_id=rep.id) }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="volver" value="{{ url_for('reparaciones.ficha', reparacion_id=rep.id) }}">
+
+      <div class="reparacion-grid">
+        {# ==================== Columna izquierda: Cliente, reparación, solución, técnico, notas == #}
+        <div class="reparacion-col">
+          <h3>Cliente</h3>
+          {% set cliente_id_value = rep.cliente_id %}
+          {% include "partials/cliente_selector.html" %}
+
+          <h3>Reparación</h3>
+          <div class="field">
+            <label for="descripcion">Descripción</label>
+            <textarea id="descripcion" name="descripcion" rows="4">{{ rep.descripcion or '' }}</textarea>
+          </div>
+          <div class="field field-aviso">
+            <label for="precio">Precio (€)</label>
+            <input id="precio" name="precio" type="text" inputmode="decimal" maxlength="6" data-precio-corto="1"
+                   value="{{ ('%.2f'|format(rep.precio)).replace('.', ',') if rep.precio is not none else '' }}"
+                   placeholder="Pendiente" class="{{ 'invalid' if errores.precio }}">
+            <span class="muted">Vacío = pendiente.</span>
+            <span class="field-error campo-aviso" id="precio_aviso" role="alert"{% if not errores.precio %} hidden{% endif %}>{{ errores.precio or '' }}</span>
+          </div>
+        </div>
+
+        {# ==================== Columna derecha: Dispositivo y fallo (teléfono) == #}
+        <div class="reparacion-col">
+          <h3>Dispositivo y fallo</h3>
+          {% set disp_nombre = rep.dispositivo.nombre if rep.dispositivo else '' %}
+          {% set disp_marca = rep.dispositivo.marca if rep.dispositivo and rep.dispositivo.marca else '' %}
+          {% set disp_imei = rep.dispositivo.imei if rep.dispositivo and rep.dispositivo.imei else '' %}
+          {% set disp_color = rep.dispositivo.color if rep.dispositivo and rep.dispositivo.color else '' %}
+          {% set disp_falla = rep.dispositivo.falla if rep.dispositivo and rep.dispositivo.falla else '' %}
+          {% set disp_estado_estetico = rep.dispositivo.estado_estetico if rep.dispositivo and rep.dispositivo.estado_estetico else '' %}
+          {% include "partials/dispositivo_campos.html" %}
+        </div>
+      </div>
+
+      {# --- Pago / entrega: abajo, centrado --- #}
+      {% if rep.estado == 'reparado' %}
+      <div class="reparacion-pago">
+        <h3>Entrega y pago</h3>
+        {% if not pos_caja or not pos_cajero %}
+        <div class="flash flash-warning" role="alert" style="margin:0 0 0.8rem;">
+          No hay caja abierta y cajero identificado en el POS. Ábrelos para poder registrar el cobro automático al entregar.
+        </div>
+        {% else %}
+        <p class="muted" style="margin:0 0 0.8rem;">Caja abierta · Cajero: <strong>{{ pos_cajero.nombre }}</strong>. Al entregar se generará el ticket cobrado automáticamente.</p>
+        {% endif %}
+
+        <label class="check" style="justify-content:center; margin-bottom:0.4rem;">
+          <input type="hidden" name="incluir_hydrogel" value="0">
+          <input type="checkbox" name="incluir_hydrogel" value="1" id="incluir_hydrogel">
+          <span>Añadir hydrogel / protector extra (+9,95 €)</span>
+        </label>
+
+        {# --- Cobro: precio, ajuste y total, en el mismo formulario --- #}
+        <div class="cobro-resumen">
+          <div class="ficha-cobros-fila">
+            <span>Precio</span>
+            <strong>{{ rep.precio|money if rep.precio is not none else 'Pendiente' }}</strong>
+          </div>
+          <div class="ficha-cobros-fila field-aviso">
+            <label for="ajuste">Ajuste (€)</label>
+            <input id="ajuste" name="ajuste" type="text" inputmode="text"
+                   value="{{ ('%+.2f'|format(rep.ajuste)).replace('.', ',') if rep.ajuste else '' }}"
+                   placeholder="0,00" autocomplete="off"
+                   title="Escribe 10 o +10 para sumar; -10 o _10 para restar">
+            <span class="field-error campo-aviso" id="ajuste_aviso" role="alert"{% if not errores.ajuste %} hidden{% endif %}>{{ errores.ajuste or '' }}</span>
+          </div>
+          <div class="ficha-cobros-fila ficha-cobros-total">
+            <span>Total a cobrar</span>
+            <strong id="total-cobro">{{ rep.importe_total|money if rep.importe_total is not none else '—' }}</strong>
+          </div>
+          <p class="ficha-cobros-ayuda">+10 suma · -10 o _10 resta</p>
+        </div>
+
+        <div class="field">
+          <label>Método de pago *</label>
+          <div style="display:flex; gap:1rem; flex-wrap:wrap; justify-content:center; margin-top:0.25rem;">
+            <label class="check"><input type="radio" name="pago_metodo" value="tarjeta" id="pago_tarjeta"> <span>Tarjeta</span></label>
+            <label class="check"><input type="radio" name="pago_metodo" value="efectivo" id="pago_efectivo"> <span>Efectivo</span></label>
+          </div>
+        </div>
+        <div class="field" id="bloque-efectivo" style="display:none;">
+          <label for="pago_entregado">Entrega el cliente (€)</label>
+          <input id="pago_entregado" name="pago_entregado" type="text" inputmode="decimal" placeholder="0,00">
+          <span class="muted">Cambio: <strong id="cambio-valor">—</strong></span>
+        </div>
+        <div style="margin-top:1rem;">
+          <button type="submit"
+                  formaction="{{ url_for('reparaciones.transicion', reparacion_id=rep.id, accion='entregar') }}"
+                  formmethod="post">Entregar</button>
+        </div>
+      </div>
+      {% elif rep.estado == 'entregado' %}
+      <div class="reparacion-pago">
+        <h3>Entrega</h3>
+        <p><strong>Método de pago:</strong> {{ rep.pago_metodo|capitalize if rep.pago_metodo else '—' }}</p>
+        {% if rep.pago_metodo == 'efectivo' %}
+          <p><strong>Entregado:</strong> {{ rep.pago_entregado | money if rep.pago_entregado is not none else '—' }}
+             · <strong>Cambio:</strong> {{ rep.cambio | money if rep.cambio is not none else '—' }}</p>
+        {% endif %}
+        <p><strong>Hydrogel/protector extra:</strong> {{ 'Sí' if rep.lleva_protector else 'No' }}</p>
+        {% if rep.ticket %}
+          <p><strong>Ticket POS:</strong> <a class="link" href="{{ url_for('pos.ticket', ticket_id=rep.ticket.id) }}" target="_blank">{{ rep.ticket.numero }}</a> (cobrado automáticamente)</p>
+        {% endif %}
+      </div>
+      {% endif %}
+    </form>
+
+    {# --- Presupuesto / aceptación --- #}
+    {% if rep.estado == 'confirmado' %}
+    <div class="reparacion-pago">
+      <h3>Presupuesto / aceptación</h3>
+      <p style="margin:0 0 0.8rem;">
+        <strong>Precio:</strong>
+        {{ rep.precio|money if rep.precio is not none else 'Pendiente' }}
+      </p>
+
+      {% if rep.presupuesto_aceptado %}
+        <div class="flash flash-success" role="status" style="margin:0 0 0.8rem;">
+          Presupuesto aceptado
+          {% if rep.presupuesto_estado == 'aceptado_manual' %}(confirmado manualmente){% else %}por el cliente{% endif %}
+          {% if rep.presupuesto_firmado_at %} · {{ rep.presupuesto_firmado_at.strftime('%d/%m/%Y %H:%M') }}{% endif %}
+        </div>
+        {% if rep.presupuesto_estado == 'aceptado' %}
+        <p style="margin:0 0 0.4rem;"><strong>DNI/NIE:</strong> {{ rep.presupuesto_dni or '—' }}</p>
+        {% if rep.presupuesto_firma %}
+        <div style="margin:0.4rem 0 0.8rem;">
+          <p class="muted" style="margin:0 0 0.3rem;">Firma del cliente:</p>
+          <div style="border:1px solid #e2e8f0;border-radius:10px;background:#fff;padding:0.5rem;display:inline-block;max-width:100%;">
+            <img src="{{ rep.presupuesto_firma }}" alt="Firma de aceptación" style="max-width:100%;height:auto;display:block;">
+          </div>
+        </div>
+        {% endif %}
+        {% endif %}
+      {% else %}
+        {% if rep.presupuesto_estado == 'enviado' %}
+        <div class="flash flash-info" role="status" style="margin:0 0 0.8rem;">
+          Presupuesto enviado al cliente (pendiente de aceptación)
+          {% if rep.presupuesto_enviado_at %} · {{ rep.presupuesto_enviado_at.strftime('%d/%m/%Y %H:%M') }}{% endif %}
+        </div>
+        {% else %}
+        <p class="muted" style="margin:0 0 0.8rem;">El presupuesto aún no se ha enviado al cliente.</p>
+        {% endif %}
+
+        {% if rep.presupuesto_token %}
+        <div class="field" style="text-align:left;">
+          <label for="url-presupuesto">Enlace de aceptación (para compartir manualmente)</label>
+          <input id="url-presupuesto" type="text" readonly
+                 value="{{ url_presupuesto }}"
+                 onclick="this.select();">
+        </div>
+        {% endif %}
+
+        <div style="display:flex; gap:0.6rem; flex-wrap:wrap; justify-content:center; margin-top:0.8rem;">
+          <form method="post" action="{{ url_for('reparaciones.presupuesto_enviar', reparacion_id=rep.id) }}"
+                data-confirm="¿Enviar el enlace de aceptación del presupuesto al correo del cliente? (se comprobará que hay precio indicado)">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit">{{ 'Reenviar presupuesto por correo' if rep.presupuesto_estado == 'enviado' else 'Enviar presupuesto por correo' }}</button>
+          </form>
+          <form method="post" action="{{ url_for('reparaciones.presupuesto_aceptar_manual', reparacion_id=rep.id) }}"
+                data-confirm="¿Confirmar manualmente la aceptación del presupuesto (p. ej. tras llamada con el cliente)?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="secondary">Confirmar aceptación (manual)</button>
+          </form>
+        </div>
+        <p class="muted" style="margin:0.6rem 0 0;">Para enviar al correo es necesario que haya un precio indicado y que el cliente tenga correo válido.</p>
+      {% endif %}
+    </div>
+    {% elif rep.presupuesto_aceptado %}
+    <div class="reparacion-pago">
+      <h3>Presupuesto / aceptación</h3>
+      <p style="margin:0 0 0.4rem;">
+        <strong>Presupuesto:</strong> {{ rep.precio|money if rep.precio is not none else '—' }} ·
+        <strong>Estado:</strong> aceptado {% if rep.presupuesto_estado == 'aceptado_manual' %}(confirmado manualmente){% else %}por el cliente{% endif %}
+        {% if rep.presupuesto_firmado_at %} · {{ rep.presupuesto_firmado_at.strftime('%d/%m/%Y %H:%M') }}{% endif %}
+      </p>
+      {% if rep.presupuesto_estado == 'aceptado' and rep.presupuesto_dni %}
+      <p class="muted" style="margin:0;">DNI/NIE: {{ rep.presupuesto_dni }}</p>
+      {% endif %}
+    </div>
+    {% endif %}
+  </section>
+
+  {# --- Nueva fila en la misma columna: solución, técnico y notas internas --- #}
+  <section class="card ficha-card-trabajo">
+    <h2 style="margin-top:0;">Solución, técnico y notas</h2>
+    <div class="reparacion-trabajo-grid">
+      <div class="field">
+        <label for="solucion_agregar">Solución</label>
+        {# Selección múltiple (como fallas): se guardan separadas por comas. #}
+        <input type="hidden" id="solucion" name="solucion" form="ficha-form" value="{{ rep.solucion or '' }}" data-autosave="1">
+        <div class="falla-chips" id="solucion_chips"></div>
+        <select id="solucion_agregar" form="ficha-form">
+          <option value="">Añadir solución…</option>
+          {% for s in soluciones %}
+          <option value="{{ s.nombre }}">{{ s.nombre }}</option>
+          {% endfor %}
+        </select>
+        <span class="muted">Puedes elegir varias. Si es algo distinto, marca «Otros, descripción» y detállalo en «Detalles».</span>
+      </div>
+      <div class="field">
+        <label for="detalles">Detalles</label>
+        <textarea id="detalles" name="detalles" form="ficha-form" rows="3"
+                  placeholder="Detalles del trabajo, observaciones del técnico...">{{ rep.detalles or '' }}</textarea>
+      </div>
+      <div class="field">
+        <label for="tecnico_id">Técnico</label>
+        <select id="tecnico_id" name="tecnico_id" form="ficha-form">
+          <option value="">— Sin asignar —</option>
+          {% for t in tecnicos %}
+          <option value="{{ t.id }}" {{ 'selected' if rep.tecnico_id == t.id }}>{{ t.nombre }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="notas_internas">Notas internas</label>
+        <textarea id="notas_internas" name="notas_internas" form="ficha-form" rows="4">{{ rep.notas_internas or '' }}</textarea>
+      </div>
+      <div class="field">
+        <label for="garantia_hasta">Garantía hasta</label>
+        <input id="garantia_hasta" name="garantia_hasta" form="ficha-form" type="date"
+               value="{{ rep.garantia_hasta.isoformat() if rep.garantia_hasta else '' }}">
+        {% if rep.garantia_hasta %}
+          {% if rep.garantia_hasta >= hoy %}
+          <span class="chip chip-garantia">En garantía</span>
+          {% else %}
+          <span class="muted">Caducada el {{ rep.garantia_hasta.strftime('%d/%m/%Y') }}</span>
+          {% endif %}
+        {% else %}
+        <span class="muted">Se rellena sola al entregar (12 meses).</span>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  <script>
+  (function () {
+    // Solución múltiple: igual que fallas, guarda valores separados por comas.
+    var hidden = document.getElementById('solucion');
+    var chips = document.getElementById('solucion_chips');
+    var agregar = document.getElementById('solucion_agregar');
+    if (!hidden || !chips || !agregar) return;
+
+    function valores() {
+      return (hidden.value || '').split(',')
+        .map(function (v) { return v.trim(); })
+        .filter(function (v) { return v; });
+    }
+    function pintar(lista) {
+      chips.innerHTML = '';
+      lista.forEach(function (valor) {
+        var chip = document.createElement('span');
+        chip.className = 'falla-chip';
+        chip.appendChild(document.createTextNode(valor));
+        var quitar = document.createElement('button');
+        quitar.type = 'button';
+        quitar.setAttribute('aria-label', 'Quitar ' + valor);
+        quitar.textContent = '×';
+        quitar.addEventListener('click', function () {
+          guardar(valores().filter(function (v) { return v !== valor; }));
+        });
+        chip.appendChild(quitar);
+        chips.appendChild(chip);
+      });
+    }
+    function guardar(lista) {
+      hidden.value = lista.join(', ');
+      pintar(lista);
+      hidden.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    function anadir(valor) {
+      valor = (valor || '').trim();
+      if (!valor) return;
+      var lista = valores();
+      if (lista.indexOf(valor) === -1) lista.push(valor);
+      guardar(lista);
+    }
+
+    agregar.addEventListener('change', function () {
+      anadir(agregar.value);
+      agregar.value = '';
+    });
+
+    pintar(valores());
+  })();
+  </script>
+
+  <section class="card ficha-card-peligro">
+    <form method="post" id="form-eliminar-rep" action="{{ url_for('reparaciones.eliminar', reparacion_id=rep.id) }}"
+          data-confirm1="¿Eliminar la reparación {{ rep.numero }}? Se borrarán también su dispositivo y sus comunicaciones."
+          data-confirm2="Confirmación final: ¿seguro que quieres eliminar {{ rep.numero }}? Esta acción no se puede deshacer.">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="volver" value="{{ volver_lista or '' }}">
+      <div>
+        <strong>Eliminar reparación</strong>
+        <p class="muted" style="margin:0.2rem 0 0;font-size:0.85rem;">Borra la ficha, el dispositivo y sus comunicaciones. No se puede deshacer.</p>
+      </div>
+      <div class="peligro-acciones">
+        <button type="button" class="button button-quiet" id="btn-historial"
+                aria-expanded="false" aria-controls="panel-historial">Historial</button>
+        <button type="submit" class="button button-danger">Eliminar</button>
+      </div>
+    </form>
+
+    <div id="panel-historial" class="historial-panel" hidden>
+      {% if historial %}
+      <ol class="historial-lista">
+        {% for h in historial %}
+        <li class="historial-item">
+          <div class="historial-cab">
+            <span class="historial-fecha">{{ h.fecha.strftime('%d/%m/%Y %H:%M') if h.fecha else '—' }}</span>
+            <span class="chip chip-neutral">{{ h.quien }}</span>
+            <span class="muted">{{ h.accion }}</span>
+          </div>
+          {% if h.partes %}
+          <ul class="historial-cambios">
+            {% for p in h.partes %}<li>{{ p }}</li>{% endfor %}
+          </ul>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="muted" style="margin:0;">Sin registros todavía. Los cambios se irán guardando a partir de ahora.</p>
+      {% endif %}
+    </div>
+  </section>
+  <script>
+  (function(){
+    var b = document.getElementById('btn-historial');
+    var p = document.getElementById('panel-historial');
+    if (b && p) {
+      b.addEventListener('click', function(){
+        p.hidden = !p.hidden;
+        b.setAttribute('aria-expanded', String(!p.hidden));
+      });
+    }
+    var f = document.getElementById('form-eliminar-rep');
+    if (!f) return;
+    f.addEventListener('submit', function(e){
+      e.preventDefault();
+      if (!confirm(f.dataset.confirm1 || '¿Eliminar esta reparación?')) return;
+      if (!confirm(f.dataset.confirm2 || '¿Seguro? Esta acción no se puede deshacer.')) return;
+      HTMLFormElement.prototype.submit.call(f);
+    });
+  })();
+  </script>
+  </div>
+
+  {# --- Chatter: correos enviados --- #}
+  <aside class="card ficha-card-chatter">
+    <div class="chatter-head">
+      <h2>Comunicaciones</h2>
+      <p class="muted">WhatsApp y correos con el cliente.</p>
+    </div>
+
+    {# --- WhatsApp: historial archivado de la conversación --- #}
+    <h3 style="margin:0 0 .4rem;font-size:.95rem;">
+      WhatsApp{% if telefono %} <span class="muted">· {{ telefono }}</span>{% endif %}
+    </h3>
+    {% if not telefono %}
+      <p class="muted chatter-vacio">El cliente no tiene teléfono, así que no hay historial de WhatsApp.</p>
+    {% else %}
+    <div class="wa-caja">
+      <div class="wa-chat" id="wa-lista">
+        {% if chat_error %}
+          <p class="muted wa-vacio">No se pudo cargar el historial: {{ chat_error }}</p>
+        {% elif not chat or not chat.vinculado %}
+          <p class="muted wa-vacio">No hay ninguna conversación con este teléfono en el archivo.</p>
+        {% elif not chat.mensajes %}
+          <p class="muted wa-vacio">Todavía no hay mensajes en esta conversación.</p>
+        {% else %}
+          {% if chat.total and chat.total > chat.mensajes|length %}
+            <div class="wa-aviso">Mostrando los últimos {{ chat.mensajes|length }} de {{ chat.total }} mensajes.</div>
+          {% endif %}
+          {% set ns = namespace(dia=None) %}
+          {% for m in chat.mensajes %}
+            {% if m.fecha and m.fecha != ns.dia %}
+              {% set ns.dia = m.fecha %}
+              <div class="wa-dia">{{ m.fecha }}</div>
+            {% endif %}
+            <div class="wa-msg {{ 'wa-out' if m.direction == 'out' else 'wa-in' }}">
+              {% set md = m.media if m.media is mapping else {} %}
+              {% set clase = md.get('kind') or '' %}
+              {% if clase %}
+                {% set enlace = url_for('reparaciones.chat_media', reparacion_id=rep.id, mensaje_id=m.message_id) %}
+                {% if clase in ('image', 'sticker') %}
+                <a class="wa-adjunto wa-adjunto-img" href="{{ enlace }}" target="_blank" rel="noopener">
+                  <img src="{{ enlace }}" alt="{{ md.get('fileName') or m.tipo_etiqueta or 'Imagen' }}" loading="lazy">
+                </a>
+                {% elif clase == 'audio' %}
+                <audio class="wa-adjunto wa-adjunto-audio" controls preload="none" src="{{ enlace }}"></audio>
+                {% elif clase == 'video' %}
+                <video class="wa-adjunto wa-adjunto-video" controls preload="metadata" src="{{ enlace }}"></video>
+                {% elif clase == 'document' %}
+                <a class="wa-adjunto wa-adjunto-doc" href="{{ enlace }}" target="_blank" rel="noopener">
+                  <span class="wa-doc-icono" aria-hidden="true">📄</span>
+                  <span class="wa-doc-datos">
+                    <span class="wa-doc-nombre">{{ md.get('fileName') or 'Documento' }}</span>
+                    <span class="wa-doc-meta">{{ md.get('size')|peso }}{% if md.get('pages') %} · {{ md.get('pages') }} pág.{% endif %}</span>
+                  </span>
+                </a>
+                {% else %}
+                <div class="wa-tipo">{{ m.tipo_etiqueta or 'Adjunto' }}</div>
+                {% endif %}
+                {% if m.caption %}<div class="wa-texto">{{ m.caption }}</div>{% endif %}
+              {% else %}
+                <div class="wa-texto">{{ m.texto or '' }}</div>
+              {% endif %}
+              {% if m.direction == 'out' %}
+                {% set est = (m.estado or '')|upper %}
+                <div class="wa-meta">
+                  <span>{{ m.hora or '' }}</span>
+                  <span class="wa-tick{% if est in ('READ', 'PLAYED') %} wa-tick-leido{% else %} wa-tick-gris{% endif %}"
+                        title="{% if est in ('READ', 'PLAYED') %}Leído{% elif est == 'DELIVERY_ACK' %}Entregado{% elif est == 'SERVER_ACK' %}Enviado{% else %}Pendiente de envío{% endif %}">
+                    {%- if est in ('READ', 'PLAYED', 'DELIVERY_ACK') -%}✓✓{%- elif est == 'SERVER_ACK' -%}✓{%- else -%}🕓{%- endif -%}
+                  </span>
+                </div>
+              {% elif m.hora %}
+                <div class="wa-meta"><span>{{ m.hora }}</span></div>
+              {% endif %}
+            </div>
+          {% endfor %}
+        {% endif %}
+      </div>
+
+      <form class="wa-form" id="wa-form" autocomplete="off"
+            data-texto-url="{{ url_for('reparaciones.chat_enviar', reparacion_id=rep.id) }}"
+            data-media-url="{{ url_for('reparaciones.chat_enviar_media', reparacion_id=rep.id) }}"
+            data-csrf="{{ csrf_token }}">
+        <div class="wa-barra">
+          <label class="wa-btn" title="Enviar una foto">
+            <span aria-hidden="true">📷</span>
+            <input type="file" id="wa-foto" accept="image/*" hidden>
+          </label>
+          <button type="button" class="wa-btn" id="wa-grabar" title="Grabar un audio">🎤</button>
+          <textarea id="wa-texto" rows="1" maxlength="4096" placeholder="Escribe un mensaje…"></textarea>
+          <button type="submit" class="wa-btn wa-btn-enviar" id="wa-enviar" title="Enviar">➤</button>
+        </div>
+        <div class="wa-form-estado" id="wa-estado" hidden></div>
+        <span class="wa-error" id="wa-error" hidden></span>
+      </form>
+    </div>
+
+    <script>
+    (function () {
+      var form = document.getElementById('wa-form');
+      if (!form) return;
+
+      // Dejar los mensajes abajo del todo, junto a la barra.
+      var cajaChat = document.getElementById('wa-lista');
+      if (cajaChat) cajaChat.scrollTop = cajaChat.scrollHeight;
+
+      var texto = document.getElementById('wa-texto');
+      var boton = document.getElementById('wa-enviar');
+      var foto = document.getElementById('wa-foto');
+      var grabar = document.getElementById('wa-grabar');
+      var estado = document.getElementById('wa-estado');
+      var errorEl = document.getElementById('wa-error');
+      var urlTexto = form.dataset.textoUrl;
+      var urlMedia = form.dataset.mediaUrl;
+      var csrf = form.dataset.csrf;
+      var ocupado = false;
+
+      function avisar(msg) { errorEl.textContent = msg || ''; errorEl.hidden = !msg; }
+      function marcar(msg) { estado.textContent = msg || ''; estado.hidden = !msg; }
+
+      function enviar(url, fd, alTerminar) {
+        if (ocupado) return;
+        ocupado = true;
+        boton.disabled = true;
+        avisar('');
+        fetch(url, {
+          method: 'POST',
+          body: fd,
+          credentials: 'same-origin',
+          headers: { 'X-Requested-With': 'fetch' }
+        }).then(function (r) {
+          return r.json().catch(function () { return { ok: false, error: 'Respuesta no válida del servidor.' }; });
+        }).then(function (d) {
+          if (!d || !d.ok) throw new Error((d && d.error) || 'No se pudo enviar.');
+          marcar('');
+          if (alTerminar) alTerminar();
+          window.location.reload();
+        }).catch(function (e) {
+          marcar('');
+          avisar(e.message || 'No se pudo enviar.');
+        }).then(function () {
+          ocupado = false;
+          boton.disabled = false;
+        });
+      }
+
+      // --- texto ---
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var t = (texto.value || '').trim();
+        if (!t) return;
+        var fd = new FormData();
+        fd.append('csrf_token', csrf);
+        fd.append('texto', t);
+        marcar('Enviando…');
+        enviar(urlTexto, fd, function () { texto.value = ''; });
+      });
+
+      // Enter envía, Mayús+Enter salta de línea
+      texto.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' && !ev.shiftKey) {
+          ev.preventDefault();
+          form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true }));
+        }
+      });
+
+      // --- foto ---
+      foto.addEventListener('change', function () {
+        var f = foto.files && foto.files[0];
+        if (!f) return;
+        var fd = new FormData();
+        fd.append('csrf_token', csrf);
+        fd.append('tipo', 'image');
+        fd.append('archivo', f, f.name);
+        fd.append('texto', (texto.value || '').trim());
+        marcar('Enviando foto…');
+        enviar(urlMedia, fd, function () { foto.value = ''; texto.value = ''; });
+      });
+
+      // --- audio (grabación con el micrófono) ---
+      var grabador = null;
+      var trozos = [];
+      var grabando = false;
+
+      function tipoAudio() {
+        if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return '';
+        var tipos = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4'];
+        for (var i = 0; i < tipos.length; i++) {
+          if (MediaRecorder.isTypeSupported(tipos[i])) return tipos[i];
+        }
+        return '';
+      }
+
+      grabar.addEventListener('click', function () {
+        if (grabando) {
+          if (grabador && grabador.state !== 'inactive') grabador.stop();
+          return;
+        }
+        if (!navigator.mediaDevices || !window.MediaRecorder) {
+          avisar('Este navegador no permite grabar audio.');
+          return;
+        }
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(function (flujo) {
+          var tipo = tipoAudio();
+          grabador = new MediaRecorder(flujo, tipo ? { mimeType: tipo } : undefined);
+          trozos = [];
+          grabador.ondataavailable = function (e) { if (e.data && e.data.size) trozos.push(e.data); };
+          grabador.onstop = function () {
+            flujo.getTracks().forEach(function (t) { t.stop(); });
+            grabando = false;
+            grabar.classList.remove('wa-btn-activo');
+            var mime = (grabador.mimeType || tipo || 'audio/webm').split(';')[0];
+            var ext = mime.indexOf('ogg') >= 0 ? 'ogg' : (mime.indexOf('mp4') >= 0 ? 'm4a' : 'webm');
+            var fd = new FormData();
+            fd.append('csrf_token', csrf);
+            fd.append('tipo', 'audio');
+            fd.append('archivo', new Blob(trozos, { type: mime }), 'audio.' + ext);
+            fd.append('texto', '');
+            marcar('Enviando audio…');
+            enviar(urlMedia, fd);
+          };
+          grabador.start();
+          grabando = true;
+          grabar.classList.add('wa-btn-activo');
+          avisar('');
+          marcar('Grabando… pulsa otra vez el micrófono para enviar');
+        }).catch(function () {
+          avisar('No se pudo acceder al micrófono.');
+        });
+      });
+    })();
+    </script>
+    {% endif %}
+
+    <h3 style="margin:1.2rem 0 .4rem;font-size:.95rem;">Correos</h3>
+    <div class="chatter-lista">
+      {% if correos %}
+        {% for c in correos %}
+        {% set entrante = c.direccion == 'entrante' %}
+        <article class="chatter-msg chatter-{{ c.estado }}{% if entrante %} chatter-recibido{% endif %}">
+          <div class="chatter-msg-head">
+            <strong>{{ c.asunto }}</strong>
+            <span class="chatter-chips">
+              {% if entrante %}
+              <span class="chatter-estado chatter-estado-recibido">Recibido</span>
+              {% else %}
+              {% if c.abierto %}
+              <span class="chatter-estado chatter-estado-abierto" title="El cliente ha abierto el correo">Abierto</span>
+              {% endif %}
+              <span class="chatter-estado chatter-estado-{{ c.estado }}">
+                {% if c.estado == 'enviado' %}Enviado{% elif c.estado == 'pendiente' %}En cola{% else %}Error{% endif %}
+              </span>
+              {% endif %}
+            </span>
+          </div>
+          <div class="chatter-meta muted">
+            {% if entrante %}De:{% else %}Para:{% endif %} {{ c.destinatario }} · {{ c.created_at.strftime('%d/%m/%Y %H:%M') if c.created_at else '' }}
+            {% if not entrante %}
+            {% if c.adjunto %}· con orden PDF{% endif %}
+            {% if c.enviado_at %}· enviado {{ c.enviado_at.strftime('%H:%M:%S') }}{% endif %}
+            {% if c.abierto_at %}· abierto {{ c.abierto_at|fecha_hora }}{% if c.abierto_veces > 1 %} ({{ c.abierto_veces }} veces){% endif %}{% endif %}
+            {% endif %}
+          </div>
+          <pre class="chatter-cuerpo">{{ c.cuerpo }}</pre>
+          {% if c.estado == 'error' and c.error_texto %}
+          <div class="chatter-error">Error: {{ c.error_texto }}</div>
+          {% endif %}
+        </article>
+        {% endfor %}
+      {% else %}
+        <p class="muted chatter-vacio">Todavía no hay correos para esta reparación.</p>
+      {% endif %}
+    </div>
+  </aside>
+</div>
+
+{% if rep.estado == 'reparado' %}
+<script>
+(function () {
+  var tarjeta = document.getElementById('pago_tarjeta');
+  var efectivo = document.getElementById('pago_efectivo');
+  var bloque = document.getElementById('bloque-efectivo');
+  var entregado = document.getElementById('pago_entregado');
+  var cambioEl = document.getElementById('cambio-valor');
+  var precioInput = document.getElementById('precio');
+  var ajusteInput = document.getElementById('ajuste');
+  var hydrogel = document.getElementById('incluir_hydrogel');
+  var totalEl = document.getElementById('total-cobro');
+
+  function numero(valor) {
+    // Ajuste: «_10» y «-10» restan; coma decimal; «+» opcional.
+    var v = String(valor === null || valor === undefined ? '' : valor)
+      .replace(/_/g, '-').replace(/[−–]/g, '-').replace(/\s/g, '').replace(',', '.');
+    if (!v || v === '+' || v === '-') return null;
+    var n = parseFloat(v);
+    return isNaN(n) ? null : n;
+  }
+
+  function precioValor() {
+    return precioInput ? numero(precioInput.value) : null;
+  }
+
+  function ajusteValor() {
+    if (!ajusteInput) return 0;
+    var raw = (ajusteInput.value || '').trim();
+    if (!raw) return 0;
+    var n = numero(raw);
+    return n === null ? undefined : n;
+  }
+
+  function totalCobro() {
+    var p = precioValor();
+    var a = ajusteValor();
+    if (p === null || a === undefined) return null;
+    var extra = (hydrogel && hydrogel.checked) ? 9.95 : 0;
+    return p + a + extra;
+  }
+
+  function fmt(n) {
+    return n.toFixed(2).replace('.', ',') + ' €';
+  }
+
+  function actualizar() {
+    var t = totalCobro();
+    if (totalEl) totalEl.textContent = t === null ? '—' : fmt(t);
+
+    var esEf = efectivo && efectivo.checked;
+    if (bloque) bloque.style.display = esEf ? '' : 'none';
+    if (!esEf) { if (cambioEl) cambioEl.textContent = '—'; return; }
+    var e = numero(entregado ? entregado.value : '');
+    if (t === null || e === null) { cambioEl.textContent = '—'; return; }
+    var diff = e - t;
+    cambioEl.textContent = fmt(diff);
+    cambioEl.style.color = diff < 0 ? '#dc2626' : '#16a34a';
+  }
+
+  // Al salir del campo, dejamos el ajuste con signo y dos decimales.
+  if (ajusteInput) {
+    ajusteInput.addEventListener('blur', function () {
+      var raw = (ajusteInput.value || '').trim();
+      if (!raw) return;
+      var n = numero(raw);
+      if (n === null || n === 0) { ajusteInput.value = ''; return; }
+      ajusteInput.value = (n > 0 ? '+' : '-') + Math.abs(n).toFixed(2).replace('.', ',');
+      actualizar();
+    });
+  }
+
+  if (tarjeta) tarjeta.addEventListener('change', actualizar);
+  if (efectivo) efectivo.addEventListener('change', actualizar);
+  if (entregado) entregado.addEventListener('input', actualizar);
+  if (precioInput) precioInput.addEventListener('input', actualizar);
+  if (ajusteInput) ajusteInput.addEventListener('input', actualizar);
+  if (hydrogel) hydrogel.addEventListener('change', actualizar);
+  actualizar();
+})();
+</script>
+{% endif %}
+
+<script>
+(function () {
+  // Solución: al elegir «Nueva solución…» aparece el campo de texto.
+  var select = document.getElementById('solucion_id');
+  var nueva = document.getElementById('solucion_nueva');
+  if (!select || !nueva) return;
+
+  function alternar() {
+    var esNueva = select.value === '__nueva__';
+    nueva.hidden = !esNueva;
+    if (esNueva && !nueva.value) nueva.focus();
+    else if (!esNueva) nueva.value = '';
+  }
+
+  select.addEventListener('change', alternar);
+  alternar();
+})();
+
+(function () {
+  // Adjuntos caducados en WhatsApp: aviso en vez de icono roto.
+  var lista = document.getElementById('wa-lista');
+  if (!lista) return;
+  lista.addEventListener('error', function (ev) {
+    var el = ev.target;
+    if (!el || !el.tagName) return;
+    var caja = (el.closest && el.closest('.wa-adjunto')) || el;
+    var aviso = document.createElement('span');
+    aviso.className = 'wa-adjunto-no';
+    aviso.textContent = '⚠️ Adjunto no disponible';
+    if (caja.parentNode) caja.parentNode.replaceChild(aviso, caja);
+  }, true);
+})();
+</script>
+
+<script>
+(function () {
+  // Autoguardado silencioso: al salir de un campo se guarda en segundo plano,
+  // sin recargar la página ni bloquear al usuario. Las peticiones se serializan
+  // (una cada vez) y se agrupan para no saturar el servidor.
+  var form = document.getElementById('ficha-form');
+  if (!form || !window.fetch || !window.FormData) return;
+  var estado = document.getElementById('autosave-estado');
+  var pendiente = null;      // {clave, datos} del último cambio sin enviar
+  var enCurso = null;        // clave de la petición en vuelo
+  var ultimoGuardado = null; // clave de lo último confirmado por el servidor
+  var activo = true;
+  var temporizador = null;
+
+  function claveFormulario() {
+    var fd = new FormData(form);
+    var partes = [];
+    fd.forEach(function (valor, campo) { partes.push(campo + '\u0000' + valor); });
+    return partes.join('\u0001');
+  }
+
+  function mostrar(texto, esError) {
+    if (!estado) return;
+    estado.textContent = texto;
+    estado.className = 'autosave-estado' + (esError ? ' autosave-error' : texto ? ' autosave-ok' : '');
+    clearTimeout(mostrar._t);
+    // Los errores se quedan a la vista hasta el siguiente intento o guardado.
+    if (texto && !esError) {
+      mostrar._t = setTimeout(function () {
+        estado.textContent = '';
+        estado.className = 'autosave-estado';
+      }, 2500);
+    }
+  }
+
+  // Campos con aviso propio: el mensaje se pinta ahí sin mover el layout.
+  var CAMPOS_AVISO = {
+    disp_imei: { input: 'disp_imei', aviso: 'disp_imei_aviso' },
+    disp_nombre: { input: 'disp_nombre', aviso: 'disp_nombre_aviso' },
+    precio: { input: 'precio', aviso: 'precio_aviso' },
+    ajuste: { input: 'ajuste', aviso: 'ajuste_aviso' },
+    cliente_id: { aviso: 'cliente-error' }
+  };
+
+  function pintarErrores(errores) {
+    Object.keys(CAMPOS_AVISO).forEach(function (campo) {
+      var ref = CAMPOS_AVISO[campo];
+      var mensaje = (errores && errores[campo]) || '';
+      var aviso = document.getElementById(ref.aviso);
+      if (aviso) {
+        aviso.textContent = mensaje;
+        aviso.title = mensaje;
+        aviso.hidden = !mensaje;
+      }
+      if (ref.input) {
+        var input = document.getElementById(ref.input);
+        if (input) input.classList.toggle('invalid', !!mensaje);
+      }
+    });
+  }
+
+  var cola = Promise.resolve();
+  var estadoCambiado = false;
+
+  function enviar() {
+    if (!pendiente) return cola;
+    var trabajo = pendiente;
+    pendiente = null;
+    enCurso = trabajo.clave;
+    mostrar('Guardando…', false);
+    cola = fetch(form.action, {
+      method: 'POST',
+      body: trabajo.datos,
+      headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' },
+      credentials: 'same-origin',
+      keepalive: true
+    }).then(function (respuesta) {
+      return respuesta.json().then(function (datos) { return { ok: respuesta.ok, datos: datos }; });
+    }).then(function (res) {
+      if (res.ok && res.datos && res.datos.ok) {
+        ultimoGuardado = trabajo.clave;
+        pintarErrores(null);
+        mostrar('Guardado', false);
+        // Si el servidor cambió el estado (p. ej. al guardar solución),
+        // recargamos para que la barra de acciones no quede obsoleta.
+        if (res.datos.estado && res.datos.estado !== form.dataset.estado) {
+          estadoCambiado = true;
+          mostrar('Estado actualizado…', false);
+          setTimeout(function () { window.location.reload(); }, 300);
+        }
+      } else {
+        pintarErrores(res.datos && res.datos.errores);
+        mostrar('No se pudo guardar', true);
+      }
+    }).catch(function () {
+      mostrar('No se pudo guardar', true);
+    }).finally(function () {
+      enCurso = null;
+      if (pendiente) enviar();
+    });
+    return cola;
+  }
+
+  function encolar() {
+    if (!activo) return cola;
+    var clave = claveFormulario();
+    if (enCurso ? enCurso === clave : clave === ultimoGuardado) return cola;
+    if (pendiente && pendiente.clave === clave) return cola;
+    pendiente = { clave: clave, datos: new FormData(form) };
+    if (!enCurso) enviar();
+    return cola;
+  }
+
+  // Espera a que terminen todos los autoguardados en vuelo o pendientes.
+  function drenar() {
+    encolar();
+    return cola.then(function () {
+      if (pendiente || enCurso) return drenar();
+    });
+  }
+
+  function programar() {
+    clearTimeout(temporizador);
+    temporizador = setTimeout(encolar, 250);
+  }
+
+  var EXCLUIDOS = '#cliente-picker, #modal-crear-cliente';
+  function campoRelevante(el) {
+    if (!el || el.form !== form || !el.name) return false;
+    if (['button', 'submit', 'reset', 'file', 'hidden'].indexOf(el.type) !== -1) return false;
+    if (el.closest && el.closest(EXCLUIDOS)) return false;
+    return true;
+  }
+
+  document.addEventListener('focusout', function (evento) {
+    if (campoRelevante(evento.target)) programar();
+  });
+  document.addEventListener('change', function (evento) {
+    var el = evento.target;
+    if (!el || el.form !== form) return;
+    if (el.dataset && el.dataset.autosave) { programar(); return; }
+    if (el.id === 'cliente_id') { programar(); return; }
+    if (campoRelevante(el) && (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio')) programar();
+  });
+
+  // Al escribir en un campo con aviso se retira su mensaje.
+  Object.keys(CAMPOS_AVISO).forEach(function (campo) {
+    var ref = CAMPOS_AVISO[campo];
+    if (!ref.input) return;
+    var input = document.getElementById(ref.input);
+    if (input) input.addEventListener('input', function () { pintarErrores(null); });
+  });
+
+  // Al enviar cualquier formulario (transición, WhatsApp, entrega…) se guarda
+  // lo pendiente: keepalive entrega la petición aunque la página navegue.
+  // En los botones de transición se serializa: primero se termina el
+  // autoguardado y solo después se envía la transición (evita la carrera que
+  // hacía fallar «Iniciar reparación» cuando ya había solución asignada).
+  var enviadoFormulario = false;
+  function enviarTrasGuardar(formulario) {
+    drenar().then(function () {
+      if (estadoCambiado) return; // la recarga ya muestra el estado nuevo
+      activo = false;
+      enviadoFormulario = true;
+      HTMLFormElement.prototype.submit.call(formulario);
+    });
+  }
+  document.addEventListener('submit', function (evento) {
+    clearTimeout(temporizador);
+    var formulario = evento.target;
+    var submitter = evento.submitter;
+    var action = (submitter && submitter.getAttribute('formaction')) || (formulario && formulario.action) || '';
+    var esTransicion = /\/transicion\//.test(action);
+
+    if (formulario && formulario.dataset && formulario.dataset.guardarPrimero) {
+      if (formulario.getAttribute('data-confirm')) {
+        // base.html muestra el diálogo y llama a _onConfirmed al aceptar.
+        formulario._onConfirmed = function () { enviarTrasGuardar(formulario); };
+        return;
+      }
+      evento.preventDefault();
+      enviarTrasGuardar(formulario);
+      return;
+    }
+
+    // Entregar se envía desde la ficha-form con formaction a /transicion/entregar.
+    // Drenamos el autoguardado antes para evitar dos commits concurrentes sobre
+    // la misma reparación (el autosave y la propia transición).
+    if (esTransicion && formulario === form) {
+      evento.preventDefault();
+      drenar().then(function () {
+        if (estadoCambiado) return;
+        activo = false;
+        enviadoFormulario = true;
+        if (submitter && submitter.getAttribute('formaction')) {
+          formulario.action = submitter.formAction;
+          if (submitter.formMethod) formulario.method = submitter.formMethod;
+        }
+        HTMLFormElement.prototype.submit.call(formulario);
+      });
+      return;
+    }
+
+    encolar();
+    activo = false;
+    enviadoFormulario = true;
+  }, true);
+
+  // Ctrl+P (o Cmd+P): pasar a la siguiente fase (Confirmar -> Iniciar ->
+  // Finalizar -> Entregar) sin abrir el diálogo de impresión. Usa el mismo
+  // camino de drenado del autoguardado que los botones de la barra.
+  document.addEventListener('keydown', function (ev) {
+    if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey) return;
+    if ((ev.key || '').toLowerCase() !== 'p') return;
+    var destino = form && form.dataset ? form.dataset.transicionUrl : '';
+    if (!destino) return; // estado terminal: dejar que el navegador imprima
+    ev.preventDefault();
+
+    var tok = form.querySelector('input[name="csrf_token"]');
+    var csrfValor = tok ? tok.value : '';
+
+    // Al confirmar una reparación nueva se abre además la hoja impresa.
+    if (form.dataset.estado === 'nuevo') {
+      var urlImprimir = form.dataset.imprimirUrl;
+      // Abrimos la pestaña en el mismo evento de teclado para evitar que el
+      // navegador la bloquee como ventana emergente.
+      var ventana = urlImprimir ? window.open('about:blank', '_blank') : null;
+      activo = false;
+      enviadoFormulario = true;
+      drenar().then(function () {
+        var fd = new FormData();
+        fd.append('csrf_token', csrfValor);
+        return fetch(destino, {
+          method: 'POST', body: fd,
+          headers: { 'X-Requested-With': 'fetch' },
+          credentials: 'same-origin', keepalive: true
+        });
+      }).then(function () {
+        if (ventana) { ventana.location.replace(urlImprimir); }
+        else if (urlImprimir) { window.open(urlImprimir, '_blank'); }
+        window.location.reload();
+      }).catch(function () {
+        if (ventana) ventana.close();
+        window.location.reload();
+      });
+      return;
+    }
+
+    var trans = document.createElement('form');
+    trans.method = 'post';
+    trans.action = destino;
+    trans.dataset.guardarPrimero = '1';
+    var csrf = document.createElement('input');
+    csrf.type = 'hidden';
+    csrf.name = 'csrf_token';
+    csrf.value = csrfValor;
+    trans.appendChild(csrf);
+    document.body.appendChild(trans);
+    trans.requestSubmit();
+  }, true);
+
+  // Aviso si se cierra la pestaña con cambios sin guardar.
+  window.addEventListener('beforeunload', function (evento) {
+    if (enviadoFormulario || claveFormulario() === ultimoGuardado) return;
+    evento.preventDefault();
+    evento.returnValue = '';
+  });
+
+  // Último intento al descargar la página.
+  window.addEventListener('pagehide', function () {
+    if (pendiente) enviar();
+  });
+
+  ultimoGuardado = claveFormulario();
+})();
+</script>
+{% endblock %}

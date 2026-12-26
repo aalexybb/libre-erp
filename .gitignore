@@ -1,0 +1,51 @@
+# Secretos y configuración local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Copias de seguridad y artefactos
+*.bak
+*.bak-*
+backup-*/
+app.bak-*/
+*.orig
+*.rej
+*.tar.gz
+*.tgz
+*.zip
+
+# Datos de ejecución / subidas
+subidas/
+uploads/
+data/
+logs/
+*.log
+*.sql
+*.sqlite
+*.sqlite3
+*.db
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~

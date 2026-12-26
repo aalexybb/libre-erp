@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block container_class %}container-repair{% endblock %}
+{% block title %}Nueva reparación · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<section class="card card-reparacion">
+  <div class="head head-reparacion">
+    <div>
+      <span class="badge">Reparaciones</span>
+      <h1>Nueva reparación</h1>
+    </div>
+    <a class="btn-ghost" href="{{ url_for('reparaciones.lista') }}">Volver</a>
+  </div>
+
+  {% if errores %}
+  <div class="flash flash-error" role="alert">Revisa los campos marcados.</div>
+  {% endif %}
+
+  <form method="post" class="form reparacion-flujo" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    {# Flujo de arriba abajo, en el orden natural: cliente -> dispositivo -> trabajo #}
+    {% include "partials/cliente_selector.html" %}
+
+    <h3>Dispositivo y fallo</h3>
+    {% set disp_nombre = disp.nombre %}
+    {% set disp_marca = disp.marca %}
+    {% set disp_imei = disp.imei %}
+    {% set disp_color = disp.color %}
+    {% set disp_falla = disp.falla %}
+    {% set disp_estado_estetico = disp.estado_estetico %}
+    {% set disp_columnas = 3 %}
+    {% include "partials/dispositivo_campos.html" %}
+
+    <h3>Reparación</h3>
+    <div class="field-row reparacion-trabajo">
+      <div class="field">
+        <label for="descripcion">Descripción</label>
+        <textarea id="descripcion" name="descripcion" rows="2"
+                  placeholder="Descripción del trabajo o incidencia">{{ datos.descripcion }}</textarea>
+      </div>
+      <div class="field">
+        <label for="precio">Precio (€)</label>
+        <input id="precio" name="precio" type="text" inputmode="decimal" maxlength="6" data-precio-corto="1"
+               value="{{ datos.precio }}" placeholder="Pendiente"
+               class="{{ 'invalid' if errores.precio }}">
+        <span class="muted">Vacío = pendiente.</span>
+        {% if errores.precio %}<span class="field-error">{{ errores.precio }}</span>{% endif %}
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit">Crear reparación</button>
+      <a class="button button-quiet" href="{{ url_for('reparaciones.lista') }}">Cancelar</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

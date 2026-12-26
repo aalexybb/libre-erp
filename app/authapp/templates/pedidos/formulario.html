@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block container_class %}container-repair{% endblock %}
+{% block title %}Nuevo encargo · {{ tipo_etiqueta }} · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Encargos</span>
+      <h1>Nuevo encargo: {{ tipo_etiqueta }}</h1>
+      <p class="subtitle">
+        {% if tipo == 'dispositivo' %}Solicitud de dispositivo para un cliente.
+        {% elif tipo == 'repuesto' %}Solicitud de repuesto para el móvil de un cliente.
+        {% else %}Solicitud de accesorio para un cliente.{% endif %}
+      </p>
+    </div>
+    <div class="head-actions">
+      {% for t in tipos %}
+      <a class="btn-ghost" href="{{ url_for('pedidos.nuevo_tipo', tipo=t) }}"
+         {% if t == tipo %}style="font-weight:700; text-decoration:underline;"{% endif %}>{{ tipo_etiquetas.get(t, t) }}</a>
+      {% endfor %}
+      <a class="btn-ghost" href="{{ url_for('pedidos.tablero', tipo=tipo) }}">Volver</a>
+    </div>
+  </div>
+
+  {% if errores %}
+  <div class="flash flash-error" role="alert">Revisa los campos marcados.</div>
+  {% endif %}
+
+  <form method="post" class="form" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="reparacion-grid">
+      <div class="reparacion-col">
+        <h3>Cliente</h3>
+        {% include "partials/cliente_selector.html" %}
+
+        {% if tipo == 'dispositivo' %}
+        <div class="field-row">
+          <div class="field">
+            <label for="presupuesto">Presupuesto (€)</label>
+            <input id="presupuesto" name="presupuesto" type="text" inputmode="decimal" maxlength="6" data-precio-corto="1" value="{{ datos.presupuesto }}"
+                   placeholder="Si tiene" class="{{ 'invalid' if errores.presupuesto }}">
+            {% if errores.presupuesto %}<span class="field-error">{{ errores.presupuesto }}</span>{% endif %}
+          </div>
+          <div class="field">
+            <label for="fecha_deseada">¿Para cuándo lo quiere?</label>
+            <input id="fecha_deseada" name="fecha_deseada" type="date" value="{{ datos.fecha_deseada }}"
+                   class="{{ 'invalid' if errores.fecha_deseada }}">
+            {% if errores.fecha_deseada %}<span class="field-error">{{ errores.fecha_deseada }}</span>{% endif %}
+          </div>
+        </div>
+        <div class="field">
+          <label for="edad_rango">Edad</label>
+          <select id="edad_rango" name="edad_rango" class="{{ 'invalid' if errores.edad_rango }}">
+            <option value="">— Selecciona —</option>
+            {% for e in edades %}
+            <option value="{{ e }}" {{ 'selected' if datos.edad_rango == e }}>{{ edad_etiquetas.get(e, e) }}</option>
+            {% endfor %}
+          </select>
+          {% if errores.edad_rango %}<span class="field-error">{{ errores.edad_rango }}</span>{% endif %}
+        </div>
+        {% endif %}
+
+        {% if tipo == 'accesorio' %}
+        <div class="field">
+          <label for="accesorio_dispositivo">Dispositivo</label>
+          <input id="accesorio_dispositivo" name="accesorio_dispositivo" type="text"
+                 value="{{ datos.accesorio_dispositivo }}" maxlength="120" autocomplete="off"
+                 placeholder="Ej.: iPhone 13, Samsung A52…">
+        </div>
+
+        <div class="field">
+          <label for="categoria_accesorio">Categoría</label>
+          <select id="categoria_accesorio" name="categoria_accesorio"
+                  class="{{ 'invalid' if errores.categoria_accesorio }}">
+            <option value="">— Selecciona —</option>
+            {% for c in categorias_accesorio %}
+            <option value="{{ c }}" {{ 'selected' if datos.categoria_accesorio == c }}>{{ categoria_accesorio_etiquetas.get(c, c) }}</option>
+            {% endfor %}
+          </select>
+          {% if errores.categoria_accesorio %}<span class="field-error">{{ errores.categoria_accesorio }}</span>{% endif %}
+        </div>
+        {% endif %}
+
+        {% if tipo == 'repuesto' %}
+        <div class="field">
+          <label for="movil_repuesto">Móvil para el que es el repuesto</label>
+          <input id="movil_repuesto" name="movil_repuesto" type="text" value="{{ datos.movil_repuesto }}"
+                 maxlength="120" autocomplete="off" placeholder="Ej.: iPhone 13, Samsung A52…">
+        </div>
+
+        <div class="field">
+          <label for="repuesto_desc">Repuesto a pedir</label>
+          <input id="repuesto_desc" name="repuesto_desc" type="text" value="{{ datos.repuesto_desc }}"
+                 maxlength="255" autocomplete="off" placeholder="Ej.: pantalla, batería, conector…">
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="precio">Precio (€)</label>
+            <input id="precio" name="precio" type="text" inputmode="decimal" maxlength="6" data-precio-corto="1" value="{{ datos.precio }}"
+                   placeholder="Opcional" class="{{ 'invalid' if errores.precio }}">
+            {% if errores.precio %}<span class="field-error">{{ errores.precio }}</span>{% endif %}
+          </div>
+          <div class="field" style="display:flex; align-items:flex-end;">
+            <label class="check" style="margin:0 0 0.35rem;">
+              <input type="hidden" name="urgente" value="0">
+              <input type="checkbox" id="urgente" name="urgente" value="1" {{ 'checked' if datos.urgente }}>
+              <span>Urgente</span>
+            </label>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="reparacion-col">
+        {% if tipo == 'dispositivo' %}
+        <h3>Dispositivo</h3>
+        <div class="field">
+          <label for="movil_actual">¿Qué móvil tiene ahora?</label>
+          <input id="movil_actual" name="movil_actual" type="text" value="{{ datos.movil_actual }}"
+                 maxlength="120" autocomplete="off" placeholder="Modelo actual del cliente">
+        </div>
+        <div class="field">
+          <label for="movil_interes">¿Qué móvil le interesa?</label>
+          <input id="movil_interes" name="movil_interes" type="text" value="{{ datos.movil_interes }}"
+                 maxlength="120" autocomplete="off" placeholder="Modelo que quiere">
+        </div>
+        <div class="field">
+          <label for="notas">Notas</label>
+          <textarea id="notas" name="notas" rows="8"
+                    placeholder="Capacidad, color u otras notas extra">{{ datos.notas }}</textarea>
+        </div>
+
+        {% elif tipo == 'repuesto' %}
+        <h3>Notas</h3>
+        <div class="field">
+          <label for="notas">Notas</label>
+          <textarea id="notas" name="notas" rows="8"
+                    placeholder="Detalles adicionales del repuesto, color, versión, etc.">{{ datos.notas }}</textarea>
+        </div>
+
+        {% else %}{# accesorio #}
+        <h3>Notas</h3>
+        <div class="field">
+          <label for="notas">Notas</label>
+          <textarea id="notas" name="notas" rows="10"
+                    placeholder="Detalles extra: color, cable de 2 metros, modelo concreto, etc.">{{ datos.notas }}</textarea>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit">Crear encargo</button>
+      <a class="button button-quiet" href="{{ url_for('pedidos.tablero', tipo=tipo) }}">Cancelar</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

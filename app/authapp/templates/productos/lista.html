@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}Productos · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Productos</span>
+      <h1>Productos</h1>
+      <p class="subtitle">Catálogo: precios, impuestos, variantes y stock.</p>
+    </div>
+    <div class="head-actions">
+      <a class="btn-ghost" href="{{ url_for('impuestos.lista') }}">Impuestos</a>
+      <a class="btn-ghost" href="{{ url_for('variantes.lista') }}">Variantes</a>
+      <a class="btn-ghost" href="{{ url_for('main.index') }}">Inicio</a>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <form method="get" action="{{ url_for('productos.lista') }}" class="search search-filtros">
+      <input type="hidden" name="af_match" value="{{ af_match }}">
+      <input type="hidden" name="af_filters" value="{{ af_rules }}">
+      <details class="filtros-panel" {{ 'open' if af_rules_count }}>
+        <summary>Filtros avanzados{% if af_rules_count %} ({{ af_rules_count }}){% endif %}</summary>
+        <div class="af-builder"
+             data-af-config="{{ af_config_json }}"
+             data-af-rules="{{ af_rules }}"
+             data-af-match="{{ af_match }}">
+          <div class="af-controls">
+            <label for="af-match-productos">Coincidir</label>
+            <select id="af-match-productos" class="af-match">
+              <option value="all">Todos los filtros (Y)</option>
+              <option value="any">Cualquier filtro (O)</option>
+            </select>
+            <button type="button" class="button button-quiet small af-add">+ Añadir filtro</button>
+            {% if af_rules_count %}<a class="link" href="{{ url_for('productos.lista') }}">Limpiar</a>{% endif %}
+          </div>
+          <div class="af-rows"></div>
+          <p class="af-hint">Filtra por cualquier campo (nombre, precio, stock, disponibilidad, etc.).</p>
+        </div>
+      </details>
+      <div class="search-row" style="margin-top:0.4rem;">
+        <button type="submit" class="small">Aplicar filtros</button>
+      </div>
+    </form>
+    <a class="button" href="{{ url_for('productos.nuevo') }}">+ Nuevo producto</a>
+  </div>
+
+  {% if productos %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Producto</th>
+          <th>Precio</th>
+          <th>POS</th>
+          <th>AV</th>
+          <th>Stock</th>
+          <th>Código de barras</th>
+          <th class="col-acciones">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in productos %}
+        <tr>
+          <td>
+            <span class="prod">
+              {% if p.foto %}
+              <img class="thumb" src="{{ p.foto }}" alt="" loading="lazy">
+              {% else %}
+              <span class="thumb thumb-empty">📦</span>
+              {% endif %}
+              <span>
+                <strong>{{ p.nombre }}</strong>
+                <span class="muted">{{ tipo_etiquetas.get(p.tipo, p.tipo) }}
+                  {% if p.rastreo == 'serie' %} · por número de serie{% endif %}</span>
+              </span>
+            </span>
+          </td>
+          <td>
+            <strong>{{ p.precio | money }}</strong>
+            <span class="muted">{{ p.impuesto.nombre }} · {{ p.impuesto.porcentaje | pct }}</span>
+          </td>
+          <td>
+            <span class="chip {{ 'chip-on' if p.disponible_pos else 'chip-off' }}">
+              {{ 'Sí' if p.disponible_pos else 'No' }}
+            </span>
+          </td>
+          <td>
+            <span class="chip {{ 'chip-on' if p.disponible_antivirus else 'chip-off' }}">
+              {{ 'Sí' if p.disponible_antivirus else 'No' }}
+            </span>
+          </td>
+          <td>
+            <strong>{{ p.stock_total | cantidad }}</strong>
+            <span class="muted">{{ rastreo_etiquetas.get(p.rastreo, p.rastreo) }}</span>
+          </td>
+          <td>{{ p.codigo_barras or '—' }}</td>
+          <td class="col-acciones">
+            <a class="link" href="{{ url_for('productos.editar', producto_id=p.id) }}">Editar</a>
+            {% if p.rastreo == 'serie' %}
+            <a class="link" href="{{ url_for('productos.series', producto_id=p.id) }}">Unidades</a>
+            {% endif %}
+            <form method="post"
+                  action="{{ url_for('productos.eliminar', producto_id=p.id) }}"
+                  data-confirm="¿Eliminar el producto «{{ p.nombre }}» y sus unidades?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="link link-danger">Eliminar</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-foot">{{ productos|length }} producto{{ 's' if productos|length != 1 }}</p>
+  {% else %}
+  <div class="empty">
+    <p>{{ 'No hay productos que coincidan con los filtros.' if af_rules_count else 'Todavía no hay productos dados de alta.' }}</p>
+    <a class="button" href="{{ url_for('productos.nuevo') }}">Dar de alta el primero</a>
+  </div>
+  {% endif %}
+</section>
+
+<script src="{{ url_for('static', filename='filtros_avanzados.js') }}?v={{ static_v }}"></script>
+{% endblock %}

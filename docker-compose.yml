@@ -1,0 +1,114 @@
+name: dev-auth
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Define MYSQL_ROOT_PASSWORD en .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-devauth}
+      MYSQL_USER: ${MYSQL_USER:-devauth}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Define MYSQL_PASSWORD en .env}
+      TZ: UTC
+    volumes:
+      - mysqldata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+    networks:
+      - backend
+
+  web:
+    build:
+      context: ./app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?Define SECRET_KEY en .env}
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_USER: ${MYSQL_USER:-devauth}
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+      DB_NAME: ${MYSQL_DATABASE:-devauth}
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Define ADMIN_PASSWORD en .env}
+      # Datos públicos de la empresa (facturas, tickets, correos, PDFs y textos).
+      EMPRESA_NOMBRE: ${EMPRESA_NOMBRE:-}
+      EMPRESA_MARCA: ${EMPRESA_MARCA:-}
+      EMPRESA_NIF: ${EMPRESA_NIF:-}
+      EMPRESA_DIRECCION: ${EMPRESA_DIRECCION:-}
+      EMPRESA_CIUDAD: ${EMPRESA_CIUDAD:-}
+      EMPRESA_PROVINCIA: ${EMPRESA_PROVINCIA:-}
+      EMPRESA_LEMA: ${EMPRESA_LEMA:-}
+      EMPRESA_EMAIL: ${EMPRESA_EMAIL:-}
+      EMPRESA_TELEFONO: ${EMPRESA_TELEFONO:-}
+      EMPRESA_TELEFONO_WHATSAPP: ${EMPRESA_TELEFONO_WHATSAPP:-}
+      EMPRESA_LOGO: ${EMPRESA_LOGO:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      CITA_URL: ${CITA_URL:-}
+      SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-7}
+      AUTH_COOKIE_NAME: devauth_session
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      PORTAL_BASE_URL: ${PORTAL_BASE_URL:-}
+      LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-5}
+      LOGIN_RATE_WINDOW: ${LOGIN_RATE_WINDOW:-300}
+      # Envío de tickets por correo (SMTP). Vacío = envío desactivado.
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USER: ${MAIL_USER:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-}
+      MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
+      # Lectura IMAP de respuestas de clientes (chatter de la ficha).
+      IMAP_HOST: ${IMAP_HOST:-}
+      IMAP_PORT: ${IMAP_PORT:-993}
+      IMAP_SSL: ${IMAP_SSL:-true}
+      IMAP_USER: ${IMAP_USER:-}
+      IMAP_PASSWORD: ${IMAP_PASSWORD:-}
+      MAIL_STARTTLS: ${MAIL_STARTTLS:-true}
+      # Cobros de reparaciones en Odoo (servicio de cobros).
+      COBROS_EN_ODOO: ${COBROS_EN_ODOO:-false}
+      COBROS_URL: ${COBROS_URL:-}
+      COBROS_PASSWORD: ${COBROS_PASSWORD:-}
+      # WhatsApp (Meta Cloud API). Vacío = avisos desactivados.
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_API_VERSION: ${WHATSAPP_API_VERSION:-v19.0}
+      # Backend de avisos: archive (Evolution), meta o auto.
+      WHATSAPP_BACKEND: ${WHATSAPP_BACKEND:-auto}
+      # Archivador interno de WhatsApp (chat del cliente en la ficha).
+      ARCHIVE_URL: ${ARCHIVE_URL:-}
+      ARCHIVE_API_TOKEN: ${ARCHIVE_API_TOKEN:-}
+      # API solo lectura de precios (n8n / integraciones)
+      PRECIOS_API_KEY: ${PRECIOS_API_KEY:-}
+      # API encargos (crear/consultar)
+      ENCARGOS_API_KEY: ${ENCARGOS_API_KEY:-}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8000}:8000"
+    volumes:
+      # Fotos que suben los productos: sobreviven a reconstrucciones.
+      # (bind mount: el directorio del host debe pertenecer al uid 10001,
+      #  que es el que ejecuta la app dentro del contenedor)
+      - ./subidas/productos:/srv/authapp/static/uploads
+      # Catálogo GSMArena (solo lectura) para autocompletar modelos (opcional).
+      - ${GSMARENA_CATALOG_DIR:-./data/gsmarena-catalog}:/data/gsmarena-catalog:ro
+    networks:
+      - backend
+      - evolution-net
+
+networks:
+  backend:
+    driver: bridge
+  evolution-net:
+    external: true
+
+volumes:
+  mysqldata:

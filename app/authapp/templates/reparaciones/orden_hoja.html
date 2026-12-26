@@ -1,0 +1,174 @@
+{# Hoja de la orden de reparación: réplica en pantalla del PDF de la orden.
+   Es de solo lectura; la edición sigue en el bloque «Edición de la ficha».
+   Lo único interactivo son los dos móviles: clic para marcar un daño (X). #}
+{% set disp = rep.dispositivo %}
+{% set cliente = rep.cliente %}
+{% set modelo = ((disp.marca ~ ' ' ~ disp.nombre) if disp and disp.marca else (disp.nombre if disp else '')) %}
+
+<div class="hoja" id="orden-hoja">
+  <img class="hoja-logo" src="{{ url_for('static', filename=empresa.logo) }}" alt="{{ empresa.marca }}">
+  {% if mostrar_qr %}
+  <img class="hoja-qr" src="{{ qr_data_uri }}" alt="QR de la ficha de reparació">
+  {% endif %}
+
+  <div class="hoja-empresa">
+    <div>{{ empresa.nombre }}</div>
+    <div>{{ empresa.direccion }}</div>
+    <div>{{ empresa.ciudad }}</div>
+    <div>{{ empresa.provincia }}</div>
+    <div>NIF: {{ empresa.nif }}</div>
+  </div>
+
+  <div class="hoja-marca">
+    <div>{{ empresa.marca }}.</div>
+    <div>{{ empresa.lema }}</div>
+  </div>
+
+  <h1 class="hoja-titulo">Orden -   Ordre de reparació -N{{ '%05d'|format(rep.id) }}</h1>
+
+  <div class="hoja-datos-izq">
+    <div><b>Model:</b> {{ modelo or '-' }}</div>
+    <div><b>Imei:</b> {{ (disp.imei if disp else '') or '-' }}</div>
+    <div><b>Color:</b> {{ (disp.color if disp else '') or '-' }}</div>
+    <div><b>Estado:</b> {{ (disp.estado_estetico if disp else '') or '-' }}</div>
+    <div><b>Falla:</b> {{ (disp.falla if disp else '') or '-' }}</div>
+    <div><b>Preu:</b> {{ rep.precio|money if rep.precio is not none else 'Pendent' }}</div>
+    {% if rep.ajuste %}
+    <div><b>Ajust:</b> {{ rep.ajuste|money }}</div>
+    <div><b>Total:</b> {{ rep.importe_total|money }}</div>
+    {% endif %}
+  </div>
+
+  <div class="hoja-datos-der">
+    <div><b>Nom del client:</b> {{ (cliente.nombre if cliente else '') or '-' }}</div>
+    <div><b>DNI / NIF:</b> {{ (cliente.dni if cliente else '') or '-' }}</div>
+    <div><b>Contacte:</b> {{ (cliente.telefono if cliente else '') or '-' }}</div>
+    <div><b>Correu:</b> {{ (cliente.correo if cliente else '') or '-' }}</div>
+  </div>
+
+  <div class="hoja-pin"><b>CODI / PIN:</b></div>
+  <div class="hoja-pin-linea"></div>
+  <div class="hoja-grid-borde sup"></div>
+  <div class="hoja-grid">
+    <span></span><span></span><span></span>
+    <span></span><span></span><span></span>
+    <span></span><span></span><span></span>
+  </div>
+  <div class="hoja-grid-borde inf"></div>
+
+  {# --- Móviles: marca con una X el punto con daño (front / back) --- #}
+  <div class="hoja-moviles" id="hoja-moviles"
+       data-url="{{ url_for('reparaciones.guardar_danos', reparacion_id=rep.id) }}"
+       data-csrf="{{ csrf_token }}"
+       data-danos="{{ danos_json }}">
+    <div class="movil" data-lado="front" title="Haz clic donde esté el daño para marcar una X">
+      <svg viewBox="0 0 54 70" fill="none" stroke="#111827" stroke-width="0.8" stroke-linecap="round">
+        <rect x="1" y="1" width="52" height="68" rx="7"/>
+        <rect x="4.5" y="7" width="45" height="56" rx="3.5" stroke="#cbd5e1" stroke-width="0.5"/>
+        <line x1="22" y1="4" x2="32" y2="4" stroke-width="0.9"/>
+      </svg>
+      <span class="movil-etiqueta">front</span>
+    </div>
+    <div class="movil" data-lado="back" title="Haz clic donde esté el daño para marcar una X">
+      <svg viewBox="0 0 54 70" fill="none" stroke="#111827" stroke-width="0.8" stroke-linecap="round">
+        <rect x="1" y="1" width="52" height="68" rx="7"/>
+        <circle cx="14" cy="14" r="5.5" stroke-width="0.6"/>
+        <circle cx="14" cy="14" r="1.8" stroke-width="0.5"/>
+        <circle cx="24.5" cy="14" r="1.1" stroke-width="0.5"/>
+      </svg>
+      <span class="movil-etiqueta">back</span>
+    </div>
+  </div>
+
+  <div class="hoja-simptomes">Simptomes</div>
+  <div class="hoja-linea-1"></div>
+  <div class="hoja-descripcion">{{ rep.descripcion or '' }}</div>
+  <div class="hoja-linea-2"></div>
+
+  <div class="hoja-condiciones">
+    <div class="cj">·En signar aquest document, el client autoritza la {{ empresa.marca }} a dur a terme tasques de diagnòstic,</div>
+    <div class="cj">manteniment i reparació, incloent-hi la col·laboració amb tercers especialitzats<b>.</b> S’emetrà un pressupost</div>
+    <div class="cj">amb una validesa d’una setmana; si s’accepta, la reparació es durà a terme en un termini estimat de 24–</div>
+    <div class="cj">72 hores. Si no s’accepta o el dispositiu no és reparable, s’aplicarà una taxa de gestió de 14,95 € (IVA inclòs)</div>
+    <div class="cj fin">.</div>
+    <div class="cj salto">El client declara que ha fet còpia de seguretat i accepta que les reparacions poden comportar pèrdua de</div>
+    <div class="cj">dades. Les reparacions tenen 12 mesos de garantia, excepte bateries i consumibles. Si durant el procés</div>
+    <div class="cj">apareixen incidències addicionals que incrementin el cost, s’informarà prèviament al client per a la seva</div>
+    <div class="cj fin">aprovació.Els terminals no recollits en <b>3 mesos</b> podran ser reciclats o passar a ser propietat de la {{ empresa.marca }}.</div>
+    <div class="cj">Si el client decideix retirar el dispositiu abans de finalitzar el procés, haurà d’avisar amb 24 hores</div>
+    <div class="cj fin">d’antelació.</div>
+    <div class="cj fin">El tractament de dades personals es realitza segons el RGPD/LOPDGDD.</div>
+    {% if rep.agente_nombre %}
+    <div class="cj fin">Has sigut ates per {{ rep.agente_nombre }}</div>
+    {% endif %}
+  </div>
+
+  <div class="hoja-firma-linea izq"></div>
+  <div class="hoja-firma-linea der"></div>
+  <div class="hoja-firma izq">Firma entrada ({{ rep.created_at.strftime('%d/%m/%Y') if rep.created_at else '' }})</div>
+  <div class="hoja-firma der">Firma salida</div>
+</div>
+
+<script>
+(function () {
+  var cont = document.getElementById('hoja-moviles');
+  if (!cont) return;
+
+  var url = cont.dataset.url;
+  var csrf = cont.dataset.csrf;
+  var datos = [];
+  try { datos = JSON.parse(cont.dataset.danos || '[]'); } catch (e) { datos = []; }
+  if (!Array.isArray(datos)) datos = [];
+
+  function pintar() {
+    cont.querySelectorAll('.movil').forEach(function (caja) {
+      caja.querySelectorAll('.movil-x').forEach(function (n) { n.remove(); });
+    });
+    datos.forEach(function (d, indice) {
+      var caja = cont.querySelector('.movil[data-lado="' + d.lado + '"]');
+      if (!caja) return;
+      var x = document.createElement('span');
+      x.className = 'movil-x';
+      x.style.left = (d.x * 100) + '%';
+      x.style.top = (d.y * 100) + '%';
+      x.title = 'Quitar esta marca';
+      x.dataset.indice = indice;
+      caja.appendChild(x);
+    });
+  }
+
+  function guardar() {
+    cont.dataset.danos = JSON.stringify(datos);
+    if (!url) return;
+    var fd = new FormData();
+    fd.append('csrf_token', csrf);
+    fd.append('danos', cont.dataset.danos);
+    fetch(url, { method: 'POST', body: fd, headers: { 'Accept': 'application/json' } })
+      .catch(function () { /* el botón «Guardar» también envía el campo oculto */ });
+  }
+
+  cont.addEventListener('click', function (ev) {
+    var marca = ev.target.closest('.movil-x');
+    if (marca) {
+      datos.splice(parseInt(marca.dataset.indice, 10), 1);
+      pintar();
+      guardar();
+      return;
+    }
+    var caja = ev.target.closest('.movil');
+    if (!caja) return;
+    var r = caja.getBoundingClientRect();
+    var px = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+    var py = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height));
+    datos.push({
+      lado: caja.dataset.lado,
+      x: Math.round(px * 1000) / 1000,
+      y: Math.round(py * 1000) / 1000
+    });
+    pintar();
+    guardar();
+  });
+
+  pintar();
+})();
+</script>

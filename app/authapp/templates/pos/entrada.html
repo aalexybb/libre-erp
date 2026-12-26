@@ -1,0 +1,180 @@
+{% extends "pos/base_pos.html" %}
+{% block title %}Entrada · POS{% endblock %}
+
+{% block pos_content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Caja</span>
+      <h1>Punto de venta</h1>
+      <p class="subtitle">
+        {% if caja %}
+          Caja #{{ caja.id }} abierta por <strong>{{ caja.cajero.nombre }}</strong>
+          desde {{ caja.abierta_at | fecha_hora }}.
+        {% else %}
+          No hay ninguna caja abierta.
+        {% endif %}
+      </p>
+    </div>
+    <a class="btn-ghost" href="{{ url_for('main.index') }}">Inicio</a>
+  </div>
+
+  {% if caja %}
+  {# ---------------------------------------------------- caja abierta #}
+  <div class="pos-grid">
+    <div class="pos-panel pos-panel-venta">
+      <h2 class="section-title">Estado del turno</h2>
+
+      {% if pos_cajero %}
+      <a class="pos-continuar" href="{{ url_for('pos.venta') }}">
+        <span class="pos-continuar-icono">▶</span>
+        <span>
+          <strong>Continuar venta</strong>
+          <small>Identificado como {{ pos_cajero.nombre }}</small>
+        </span>
+      </a>
+      {% else %}
+      <form method="post" action="{{ url_for('pos.caja_entrar') }}" class="form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <p class="section-lead">Introduce tu PIN de cajero para empezar a vender.</p>
+        <div class="field-row">
+          <div class="field">
+            <label for="pin">PIN de 4 dígitos</label>
+            <input id="pin" name="pin" type="password" inputmode="numeric"
+                   pattern="[0-9]{4}" maxlength="4" required autocomplete="off"
+                   class="pin-input" placeholder="••••">
+          </div>
+          <div class="field field-btn">
+            <button type="submit">Entrar a vender</button>
+          </div>
+        </div>
+      </form>
+      {% endif %}
+
+      <div class="pos-resumen">
+        <div class="pos-dato"><span>Tickets</span><strong>{{ resumen.tickets }}</strong></div>
+        <div class="pos-dato"><span>Vendido</span><strong>{{ resumen.total | money }}</strong></div>
+        <div class="pos-dato"><span>Fondo inicial</span><strong>{{ caja.fondo_inicial | money }}</strong></div>
+        <div class="pos-dato"><span>Efectivo esperado</span><strong>{{ resumen.efectivo_esperado | money }}</strong></div>
+      </div>
+
+      <table class="table">
+        <thead><tr><th>Método de cobro</th><th>Tickets</th><th>Importe</th></tr></thead>
+        <tbody>
+          {% for metodo, importe, n in resumen.metodos %}
+          <tr>
+            <td>{{ metodo.nombre }}</td>
+            <td>{{ n }}</td>
+            <td><strong>{{ importe | money }}</strong></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="3" class="muted">Todavía no hay cobros en este turno.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      <div class="form-actions">
+        {% if pos_cajero and pos_cajero.puede_cerrar %}
+        <a class="button" href="{{ url_for('pos.cerrar') }}">Cerrar caja</a>
+        {% elif pos_cajero %}
+        <span class="field-hint">Tu cajero no tiene permiso para cerrar caja.</span>
+        {% endif %}
+        <a class="button button-quiet" href="{{ url_for('pos.reportes') }}">Reportes</a>
+      </div>
+    </div>
+
+    <div class="pos-panel">
+      <h2 class="section-title">Cajeros en turno</h2>
+      <ul class="pos-lista">
+        {% for c in cajeros %}
+        <li>
+          <span>{{ c.nombre }}</span>
+          <span class="chip {{ 'chip-on' if c.activo else 'chip-off' }}">
+            {{ 'Activo' if c.activo else 'Baja' }}
+          </span>
+        </li>
+        {% else %}
+        <li class="muted">Todavía no hay cajeros dados de alta.</li>
+        {% endfor %}
+      </ul>
+      <div class="form-actions">
+        <a class="button button-quiet" href="{{ url_for('pos.cajeros') }}">Administrar cajeros</a>
+      </div>
+    </div>
+  </div>
+
+  {% else %}
+  {# -------------------------------------------------- abrir la caja #}
+  <div class="pos-grid">
+    <div class="pos-panel pos-panel-venta">
+      <h2 class="section-title">Abrir caja</h2>
+      <form method="post" action="{{ url_for('pos.caja_abrir') }}" class="form" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="field-row">
+          <div class="field">
+            <label for="fondo_inicial">Fondo inicial (€)</label>
+            <input id="fondo_inicial" name="fondo_inicial" type="text" inputmode="decimal"
+                   value="0" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="pin">PIN de cajero</label>
+            <input id="pin" name="pin" type="password" inputmode="numeric"
+                   pattern="[0-9]{4}" maxlength="4" required autocomplete="off"
+                   class="pin-input" placeholder="••••">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit">Abrir caja y empezar</button>
+        </div>
+      </form>
+      <p class="section-lead">
+        El fondo es el dinero que hay en el cajón al empezar. Al cerrar se
+        cuenta el efectivo y se compara con lo esperado.
+      </p>
+    </div>
+
+    <div class="pos-panel">
+      <h2 class="section-title">Cajeros</h2>
+      <ul class="pos-lista">
+        {% for c in cajeros %}
+        <li><span>{{ c.nombre }}</span>
+          <span class="chip {{ 'chip-on' if c.activo else 'chip-off' }}">
+            {{ 'Activo' if c.activo else 'Baja' }}
+          </span>
+        </li>
+        {% else %}
+        <li class="muted">Todavía no hay cajeros dados de alta.</li>
+        {% endfor %}
+      </ul>
+      <div class="form-actions">
+        <a class="button button-quiet" href="{{ url_for('pos.cajeros') }}">Administrar cajeros</a>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {# ------------------------------------------------------- últimos días #}
+  <h2 class="section-title">Ventas de los últimos días</h2>
+  {% if ultimos %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Día</th><th>Tickets</th><th>Total</th><th class="col-acciones"></th></tr></thead>
+      <tbody>
+        {% for dia in ultimos %}
+        <tr>
+          <td><strong>{{ dia.fecha }}</strong></td>
+          <td>{{ dia.tickets }}</td>
+          <td><strong>{{ dia.total | money }}</strong></td>
+          <td class="col-acciones">
+            <a class="link" href="{{ url_for('pos.reporte_dia', fecha=dia.fecha) }}">Ver</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty"><p>Todavía no hay ventas registradas.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

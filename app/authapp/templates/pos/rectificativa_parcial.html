@@ -1,0 +1,52 @@
+{% extends "pos/base_pos.html" %}
+{% block title %}Rectificativa parcial · {{ ticket.numero }}{% endblock %}
+
+{% block pos_content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Factura rectificativa parcial</span>
+      <h1>Rectificar {{ ticket.numero }}</h1>
+      <p class="subtitle">Selecciona las líneas y cantidades a rectificar. Se creará un ticket en POS con importes negativos para revisar y reembolsar.</p>
+    </div>
+    <a class="btn-ghost" href="{{ url_for('pos.ticket', ticket_id=ticket.id) }}">Volver</a>
+  </div>
+
+  <form method="post" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field-row">
+      <div class="field"><label>Tipo rectificativa</label>
+        <select name="tipo_rectificativa"><option value="I">I - Por diferencias</option><option value="S">S - Por sustitución</option></select>
+      </div>
+      <div class="field"><label>Causa</label><input name="causa_rectificativa" maxlength="120" placeholder="Ej.: Devolución parcial, error..."></div>
+    </div>
+    <div class="field"><label>Motivo</label><input name="motivo" maxlength="255" value="Rectificación parcial de factura"></div>
+
+    <div class="table-wrap" style="margin-top:1rem;">
+      <table class="table">
+        <thead><tr><th>Producto</th><th class="col-num">Facturado</th><th class="col-num">Precio</th><th class="col-num">Cantidad a rectificar</th></tr></thead>
+        <tbody>
+          {% for l in ticket.lineas %}
+          <tr>
+            <td>
+              <strong>{{ l.descripcion }}</strong>
+              {% if l.variante_texto %}<br><small class="muted">{{ l.variante_texto }}</small>{% endif %}
+            </td>
+            <td class="col-num">{{ l.cantidad|cantidad }}</td>
+            <td class="col-num">{{ l.precio_unitario|money }}</td>
+            <td class="col-num">
+              <input type="number" name="qty_{{ l.id }}" min="0" max="{{ l.cantidad }}" step="0.001" value="0" style="width:110px; text-align:right;">
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div style="margin-top:1rem; display:flex; gap:.5rem;">
+      <button type="submit">Crear rectificativa parcial</button>
+      <a class="button button-quiet" href="{{ url_for('pos.ticket', ticket_id=ticket.id) }}">Cancelar</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

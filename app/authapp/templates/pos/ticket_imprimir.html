@@ -1,0 +1,132 @@
+<!doctype html>
+{# Ticket de 80 mm para impresora: plantilla propia (no es "imprimir la
+   página"). La hoja no lleva botones; debajo, fuera del papel y marcado
+   como no imprimible, están "Volver" y el envío por correo. #}
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Ticket {{ ticket.numero }} · {{ empresa.marca }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ static_v }}">
+</head>
+<body class="body-ticket">
+  <div class="ticket-hoja">
+    <div class="ticket-cabecera">
+      <img class="ticket-logo"
+           src="{{ url_for('static', filename=empresa.logo) }}"
+           alt="{{ empresa.marca }}">
+      <h1>{{ empresa.marca }}</h1>
+      <p class="ticket-eslogan">{{ empresa.lema }}</p>
+      <p class="ticket-datos">
+        Ticket {{ ticket.numero }}<br>
+        {% if ticket.cobrado_at %}{{ ticket.cobrado_at | fecha_hora }}
+        {% else %}{{ ticket.created_at | fecha_hora }}{% endif %}<br>
+        Atendido por {{ ticket.cajero.nombre }}
+      </p>
+      {% if ticket.cliente %}
+      <p class="ticket-datos">Cliente: {{ ticket.cliente.nombre }}</p>
+      {% endif %}
+      {% if ticket.estado == 'anulado' %}
+      <p class="ticket-anulado">Ticket anulado
+        {% if ticket.motivo_anulacion %}<br>{{ ticket.motivo_anulacion }}{% endif %}
+      </p>
+      {% endif %}
+    </div>
+
+    <hr class="ticket-corte">
+
+    <ul class="ticket-productos">
+      {% for linea in ticket.lineas %}
+      <li>
+        <span class="tp-fila">
+          <span class="tp-nombre">
+            {{ linea.producto.nombre if linea.producto else linea.descripcion }}
+          </span>
+          <span class="tp-importe">{{ linea.total | money }}</span>
+        </span>
+        {% if linea.variante_texto or linea.serie %}
+        <span class="tp-atributos">
+          {{ linea.variante_texto }}{% if linea.variante_texto and linea.serie %} · {% endif %}
+          {% if linea.serie %}NS/IMEI: {{ linea.serie.numero_serie }}{% endif %}
+        </span>
+        {% endif %}
+        <small class="tp-detalle">
+          {{ linea.cantidad | cantidad }} × {{ linea.precio_unitario | money }}
+          {% if linea.descuento_pct %} · dto {{ linea.descuento_pct | pct }}{% endif %}
+        </small>
+      </li>
+      {% else %}
+      <li class="tp-vacio">Sin productos.</li>
+      {% endfor %}
+    </ul>
+
+    <hr class="ticket-corte">
+
+    <dl class="ticket-resumen">
+      <div><dt>Subtotal</dt><dd>{{ ticket.subtotal | money }}</dd></div>
+      {% if ticket.descuento_total %}
+      <div><dt>Descuentos</dt><dd>−{{ ticket.descuento_total | money }}</dd></div>
+      {% endif %}
+      <div><dt>IVA incluido</dt><dd>{{ ticket.impuesto_total | money }}</dd></div>
+      <div class="ticket-total"><dt>Total</dt><dd>{{ ticket.total | money }}</dd></div>
+    </dl>
+
+    {% if ticket.metodo_pago %}
+    <p class="ticket-datos ticket-pago">
+      {{ ticket.metodo_pago.nombre }}
+      {% if ticket.entregado is not none %}<br>
+      Entregado {{ ticket.entregado | money }}
+      {% if ticket.cambio is not none %} · Cambio {{ ticket.cambio | money }}{% endif %}
+      {% endif %}
+    </p>
+    {% endif %}
+
+    <p class="ticket-gracias">Gracias por su compra</p>
+  </div>
+
+  {# ==================== solo en pantalla (nunca se imprime) ========= #}
+  <div class="ticket-pie no-print">
+    {% if enviado %}
+    <p class="ticket-aviso ticket-ok">Ticket enviado a <strong>{{ enviado }}</strong></p>
+    {% elif error_envio %}
+    <p class="ticket-aviso ticket-fallo">{{ error_envio }}</p>
+    {% endif %}
+
+    <div class="ticket-pie-fila">
+      <a class="button" href="{{ url_for('pos.venta') }}">Volver a la venta</a>
+      {% set es_rect = ticket.rectifica_ticket_id or (ticket.tipo == 'devolucion' and ticket.ticket_original_id) %}
+      <a class="button secondary" target="_blank"
+         href="{{ url_for('pos.factura_pdf', ticket_id=ticket.id) }}">{{ 'Imprimir factura rectificativa' if es_rect else 'Imprimir factura' }}</a>
+
+      {% if ticket.cliente and ticket.cliente.correo %}
+      {# El cliente ya tiene correo: se envía directo, sin preguntar #}
+      <form method="post" class="ticket-enviar"
+            action="{{ url_for('pos.ticket_enviar', ticket_id=ticket.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="correo" value="{{ ticket.cliente.correo }}">
+        <button type="submit">Enviar por correo a {{ ticket.cliente.correo }}</button>
+      </form>
+      {% else %}
+      <form method="post" class="ticket-enviar"
+            action="{{ url_for('pos.ticket_enviar', ticket_id=ticket.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="email" name="correo" required
+               placeholder="correo@ejemplo.com"
+               value="{{ correo or '' }}"
+               aria-label="Correo electrónico al que enviar el ticket">
+        <button type="submit">Enviar por correo</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <script>
+    // La plantilla ya está maquetada a 80 mm: solo se lanza la impresión.
+    // Tras enviar por correo se vuelve aquí sin volver a preguntar.
+    {% if not enviado and not error_envio %}
+    window.addEventListener("load", function () { window.print(); });
+    {% endif %}
+  </script>
+</body>
+</html>

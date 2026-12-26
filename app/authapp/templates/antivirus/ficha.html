@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+{% block container_class %}container-repair{% endblock %}
+{% block title %}{{ av.numero }} · Antivirus · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<div class="reparacion-grid">
+  <section class="card reparacion-col">
+    <div class="head" style="margin-bottom:0.5rem;">
+      <div>
+        <span class="badge">Antivirus</span>
+        <h1>{{ av.numero }} <small class="muted">· {{ estado_etiquetas.get(av.estado, av.estado) }}</small></h1>
+        <p class="subtitle">Creado: {{ av.created_at.strftime('%d/%m/%Y %H:%M') if av.created_at else '—' }}</p>
+      </div>
+    </div>
+
+    <div class="ficha-acciones-linea" style="margin-bottom:1rem;">
+      {% if av.estado == 'pendiente' %}
+      <button type="submit" form="av-form-guardar">Guardar</button>
+      {% endif %}
+      {% if av.estado != 'cancelado' %}
+      <form method="post" action="{{ url_for('antivirus.cancelar', antivirus_id=av.id) }}"
+            data-confirm="¿Cancelar este antivirus?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="secondary">Cancelar</button>
+      </form>
+      {% endif %}
+      <span class="ficha-acciones-sep"></span>
+      <a class="button button-quiet" href="{{ url_for('antivirus.lista') }}">Volver</a>
+    </div>
+
+    {% if errores %}
+    <div class="flash flash-error" role="alert">Revisa los campos marcados.</div>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('antivirus.guardar', antivirus_id=av.id) }}" class="form" id="av-form-guardar" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <h3>Cliente</h3>
+      <div class="field">
+        <p style="margin:0.2rem 0 0; font-size:1rem;"><strong>{{ av.cliente.nombre if av.cliente else '—' }}</strong></p>
+        {% if av.cliente %}
+        <p class="muted" style="margin:0.2rem 0 0;">
+          {{ [av.cliente.dni, av.cliente.telefono, av.cliente.correo]|select|join(' · ') }}
+        </p>
+        {% endif %}
+      </div>
+
+      <h3>Dispositivo</h3>
+      <div class="field">
+        <label for="modelo_movil">Modelo del móvil *</label>
+        <input id="modelo_movil" name="modelo_movil" type="text" maxlength="120" autocomplete="off"
+               value="{{ av.modelo_movil or '' }}" {{ 'readonly' if av.estado != 'pendiente' }}
+               class="{{ 'invalid' if errores.modelo_movil }}" placeholder="Ej.: iPhone 13, Samsung A54…">
+        {% if errores.modelo_movil %}<span class="field-error">{{ errores.modelo_movil }}</span>{% endif %}
+      </div>
+      <div class="field">
+        <label for="imei_movil">IMEI</label>
+        <input id="imei_movil" name="imei_movil" type="text" maxlength="40" autocomplete="off"
+               value="{{ av.imei_movil or '' }}" {{ 'readonly' if av.estado != 'pendiente' }}
+               class="{{ 'invalid' if errores.imei_movil }}" placeholder="15 dígitos (opcional)">
+        {% if errores.imei_movil %}<span class="field-error">{{ errores.imei_movil }}</span>{% endif %}
+      </div>
+
+      <h3>Producto y precio</h3>
+      <div class="field">
+        <p style="margin:0.2rem 0 0;"><strong>{{ av.producto.nombre if av.producto else '—' }}</strong></p>
+        {% if av.producto %}
+        <p class="muted" style="margin:0.2rem 0 0;">Precio de catálogo: {{ av.producto.precio|money }} · {{ av.producto.impuesto.nombre if av.producto.impuesto else '' }}</p>
+        {% endif %}
+      </div>
+
+      <div class="field">
+        <label for="precio">Precio (€) *</label>
+        <input id="precio" name="precio" type="text" inputmode="decimal"
+               value="{{ ('%.2f'|format(av.precio)).replace('.', ',') if av.precio is not none else '' }}"
+               {{ 'readonly' if av.estado != 'pendiente' }} class="{{ 'invalid' if errores.precio }}">
+        {% if errores.precio %}<span class="field-error">{{ errores.precio }}</span>{% endif %}
+      </div>
+      <div class="field">
+        <label for="notas">Notas</label>
+        <textarea id="notas" name="notas" rows="4" {{ 'readonly' if av.estado != 'pendiente' }}>{{ av.notas or '' }}</textarea>
+      </div>
+    </form>
+  </section>
+
+  <section class="card reparacion-col">
+    <h3>Estado y vigencia</h3>
+    <p><strong>Móvil:</strong> {{ av.modelo_movil or '—' }}{% if av.imei_movil %} <span class="muted">· IMEI {{ av.imei_movil }}</span>{% endif %}</p>
+    <p><strong>Estado:</strong>
+      <span class="chip {{ 'chip-on' if av.estado == 'activo' else ('chip-off' if av.estado == 'cancelado' else '') }}">
+        {{ estado_etiquetas.get(av.estado, av.estado) }}
+      </span>
+      {% if av.vencido and av.estado == 'activo' %}
+        <span class="chip chip-off" style="margin-left:0.4rem;">Vencido</span>
+      {% endif %}
+    </p>
+    <p><strong>Inicio:</strong> {{ av.fecha_inicio.strftime('%d/%m/%Y %H:%M') if av.fecha_inicio else '—' }}</p>
+    <p><strong>Vencimiento:</strong>
+      {% if av.fecha_vencimiento %}
+        {{ av.fecha_vencimiento.strftime('%d/%m/%Y') }}
+        {% if av.estado == 'activo' and not av.vencido %}<span class="muted">(renovación anual)</span>{% endif %}
+      {% else %}—{% endif %}
+    </p>
+    {% if av.ticket %}
+      <p><strong>Ticket POS:</strong> <a class="link" href="{{ url_for('pos.ticket', ticket_id=av.ticket.id) }}" target="_blank">{{ av.ticket.numero }}</a></p>
+    {% endif %}
+    {% if av.estado == 'activo' %}
+      <h3 style="margin-top:1rem;">Pago</h3>
+      <p><strong>Método:</strong> {{ av.pago_metodo|capitalize if av.pago_metodo else '—' }}</p>
+      {% if av.pago_metodo == 'efectivo' %}
+        <p><strong>Entregado:</strong> {{ av.pago_entregado|money if av.pago_entregado is not none else '—' }}
+           · <strong>Cambio:</strong> {{ av.cambio|money if av.cambio is not none else '—' }}</p>
+      {% endif %}
+    {% endif %}
+
+    {% if av.estado == 'pendiente' %}
+    <div class="reparacion-pago" style="margin-top:1.2rem;">
+      <h3>Cobro</h3>
+      {% if not pos_caja or not pos_cajero %}
+      <div class="flash flash-warning" role="alert" style="margin:0 0 0.8rem;">
+        No hay caja abierta y cajero identificado en el POS. Ábrelos para poder registrar el cobro.
+      </div>
+      {% else %}
+      <p class="muted" style="margin:0 0 0.8rem;">Caja abierta · Cajero: <strong>{{ pos_cajero.nombre }}</strong>. Al cobrar se generará el ticket y se activará 1 año.</p>
+      {% endif %}
+
+      <p class="muted" style="margin:0 0 0.8rem;">Total a cobrar: <strong id="total-cobro">—</strong></p>
+
+      <form method="post" action="{{ url_for('antivirus.cobrar', antivirus_id=av.id) }}" class="form" id="av-form-cobro">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="modelo_movil" id="modelo-cobro" value="{{ av.modelo_movil or '' }}">
+        <input type="hidden" name="imei_movil" id="imei-cobro" value="{{ av.imei_movil or '' }}">
+        <input type="hidden" name="precio" id="precio-cobro" value="{{ ('%.2f'|format(av.precio)).replace('.', ',') if av.precio is not none else '' }}">
+        <input type="hidden" name="notas" id="notas-cobro" value="{{ av.notas or '' }}">
+
+        <div class="field">
+          <label>Método de pago *</label>
+          <div style="display:flex; gap:1rem; flex-wrap:wrap; justify-content:center; margin-top:0.25rem;">
+            <label class="check"><input type="radio" name="pago_metodo" value="tarjeta" id="pago_tarjeta"> <span>Tarjeta</span></label>
+            <label class="check"><input type="radio" name="pago_metodo" value="efectivo" id="pago_efectivo"> <span>Efectivo</span></label>
+          </div>
+        </div>
+        <div class="field" id="bloque-efectivo" style="display:none;">
+          <label for="pago_entregado">Entrega el cliente (€)</label>
+          <input id="pago_entregado" name="pago_entregado" type="text" inputmode="decimal" placeholder="0,00">
+          <span class="muted">Cambio: <strong id="cambio-valor">—</strong></span>
+        </div>
+        <div style="margin-top:1rem;">
+          <button type="submit">Cobrar y activar</button>
+        </div>
+      </form>
+    </div>
+
+    <script>
+    (function () {
+      var tarjeta = document.getElementById('pago_tarjeta');
+      var efectivo = document.getElementById('pago_efectivo');
+      var bloque = document.getElementById('bloque-efectivo');
+      var entregado = document.getElementById('pago_entregado');
+      var cambioEl = document.getElementById('cambio-valor');
+      var precioInput = document.getElementById('precio');
+      var totalEl = document.getElementById('total-cobro');
+      var precioCobro = document.getElementById('precio-cobro');
+      var notasInput = document.getElementById('notas');
+      var notasCobro = document.getElementById('notas-cobro');
+      var modeloInput = document.getElementById('modelo_movil');
+      var modeloCobro = document.getElementById('modelo-cobro');
+      var imeiInput = document.getElementById('imei_movil');
+      var imeiCobro = document.getElementById('imei-cobro');
+
+      function precioValor() {
+        if (!precioInput) return null;
+        var v = (precioInput.value || '').replace(',', '.').trim();
+        if (!v) return null;
+        var n = parseFloat(v);
+        return isNaN(n) ? null : n;
+      }
+      function fmt(n) { return n.toFixed(2).replace('.', ',') + ' €'; }
+      function syncCobro() {
+        if (precioCobro && precioInput) precioCobro.value = precioInput.value || '';
+        if (notasCobro && notasInput) notasCobro.value = notasInput.value || '';
+        if (modeloCobro && modeloInput) modeloCobro.value = modeloInput.value || '';
+        if (imeiCobro && imeiInput) imeiCobro.value = imeiInput.value || '';
+      }
+      function actualizar() {
+        syncCobro();
+        var t = precioValor();
+        if (totalEl) totalEl.textContent = t === null ? '—' : fmt(t);
+        var esEf = efectivo && efectivo.checked;
+        if (bloque) bloque.style.display = esEf ? '' : 'none';
+        if (!esEf) { if (cambioEl) cambioEl.textContent = '—'; return; }
+        var e = parseFloat((entregado.value || '').replace(',', '.'));
+        if (t === null || isNaN(e)) { cambioEl.textContent = '—'; return; }
+        var diff = e - t;
+        cambioEl.textContent = fmt(diff);
+        cambioEl.style.color = diff < 0 ? '#dc2626' : '#16a34a';
+      }
+      if (tarjeta) tarjeta.addEventListener('change', actualizar);
+      if (efectivo) efectivo.addEventListener('change', actualizar);
+      if (entregado) entregado.addEventListener('input', actualizar);
+      if (precioInput) precioInput.addEventListener('input', actualizar);
+      if (notasInput) notasInput.addEventListener('input', syncCobro);
+      if (modeloInput) modeloInput.addEventListener('input', syncCobro);
+      if (imeiInput) imeiInput.addEventListener('input', syncCobro);
+      actualizar();
+    })();
+    </script>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

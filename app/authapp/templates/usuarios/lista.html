@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}Usuarios · LIBRE-ERP{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Admin</span>
+      <h1>Usuarios</h1>
+      <p class="subtitle">Gestiona usuarios, roles y permisos de acceso.</p>
+    </div>
+    <div class="head-actions">
+      <a class="btn-ghost" href="{{ url_for('usuarios.roles_lista') }}">Roles y permisos</a>
+      <a class="btn-ghost" href="{{ url_for('main.index') }}">Inicio</a>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <p class="toolbar-note">Cada usuario tiene un rol que define qué puede ver y editar.</p>
+    <a class="button" href="{{ url_for('usuarios.nuevo') }}">+ Nuevo usuario</a>
+  </div>
+
+  {% if usuarios %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Usuario</th><th>Rol</th><th>Activo</th><th>Último login</th><th class="col-acciones">Acciones</th></tr>
+      </thead>
+      <tbody>
+        {% for u in usuarios %}
+        <tr>
+          <td><strong>{{ u.username }}</strong>{% if current_user and current_user.id == u.id %} <span class="chip chip-neutral">tú</span>{% endif %}</td>
+          <td>{% if u.rol %}<span class="chip {{ 'chip-on' if u.rol.es_admin else 'chip-neutral' }}">{{ u.rol.nombre }}</span>{% else %}<span class="muted">Sin rol</span>{% endif %}</td>
+          <td><span class="chip {{ 'chip-on' if u.is_active else 'chip-off' }}">{{ 'Sí' if u.is_active else 'No' }}</span></td>
+          <td>{{ u.last_login_at|fecha_hora if u.last_login_at else '—' }}</td>
+          <td class="col-acciones">
+            <a class="link" href="{{ url_for('usuarios.editar', user_id=u.id) }}">Editar</a>
+            {% if not current_user or current_user.id != u.id %}
+            <form method="post" action="{{ url_for('usuarios.eliminar', user_id=u.id) }}" data-confirm="¿Eliminar el usuario «{{ u.username }}»?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="link link-danger">Eliminar</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty"><p>No hay usuarios.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

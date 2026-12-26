@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}Impuestos · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Productos</span>
+      <h1>Impuestos de ventas</h1>
+      <p class="subtitle">Tabla reutilizable: porcentaje y normativa (REBU, general...).</p>
+    </div>
+    <div class="head-actions">
+      <a class="btn-ghost" href="{{ url_for('productos.lista') }}">Productos</a>
+      <a class="btn-ghost" href="{{ url_for('main.index') }}">Inicio</a>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <p class="toolbar-note">Los impuestos en uso no se pueden borrar.</p>
+    <a class="button" href="{{ url_for('impuestos.nuevo') }}">+ Nuevo impuesto</a>
+  </div>
+
+  {% if impuestos %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Nombre</th>
+          <th>Porcentaje</th>
+          <th>Normativa</th>
+          <th>Activo</th>
+          <th>Uso</th>
+          <th class="col-acciones">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for i in impuestos %}
+        <tr>
+          <td><strong>{{ i.nombre }}</strong></td>
+          <td><strong>{{ i.porcentaje | pct }}</strong></td>
+          <td><span class="chip chip-neutral">{{ i.normativa }}</span></td>
+          <td>
+            <span class="chip {{ 'chip-on' if i.activo else 'chip-off' }}">
+              {{ 'Sí' if i.activo else 'No' }}
+            </span>
+          </td>
+          <td>{{ usos.get(i.id, 0) }} producto{{ 's' if usos.get(i.id, 0) != 1 }}</td>
+          <td class="col-acciones">
+            <a class="link" href="{{ url_for('impuestos.editar', impuesto_id=i.id) }}">Editar</a>
+            <form method="post"
+                  action="{{ url_for('impuestos.eliminar', impuesto_id=i.id) }}"
+                  data-confirm="¿Eliminar el impuesto «{{ i.nombre }}»?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="link link-danger">Eliminar</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-foot">{{ impuestos|length }} impuesto{{ 's' if impuestos|length != 1 }}</p>
+  {% else %}
+  <div class="empty">
+    <p>Todavía no hay impuestos creados.</p>
+    <a class="button" href="{{ url_for('impuestos.nuevo') }}">Crear el primero</a>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

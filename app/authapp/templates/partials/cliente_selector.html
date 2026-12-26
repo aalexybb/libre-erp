@@ -1,0 +1,356 @@
+{% set _cid = cliente_id_value if cliente_id_value is defined else (datos.cliente_id if datos is defined and datos.cliente_id is defined else '') %}
+{% set _cerr = cliente_error if cliente_error is defined else (errores.cliente_id if errores is defined and errores.cliente_id is defined else none) %}
+{% set _actual = cliente_actual if cliente_actual is defined else none %}
+        <div class="field cliente-picker field-aviso" id="cliente-picker">
+          <label>Cliente *</label>
+          <input type="hidden" id="cliente_id" name="cliente_id" value="{{ _cid }}" required>
+
+          <button type="button" class="cliente-trigger {{ 'invalid' if _cerr }}" id="cliente-trigger"
+                  data-actual-id="{{ _actual.id if _actual else '' }}"
+                  data-actual-nombre="{{ _actual.nombre if _actual else '' }}"
+                  data-actual-detalle="{{ _actual.detalle if _actual else '' }}">
+            <span class="cliente-trigger-info">
+              <span id="cliente-seleccionado-nombre" class="muted">Ningún cliente seleccionado</span>
+              <span id="cliente-seleccionado-detalle" class="cliente-trigger-detalle muted"></span>
+            </span>
+            <span class="cliente-trigger-flecha">▾</span>
+          </button>
+          <div class="cliente-seleccionado-acciones">
+            <a href="#" class="link" id="editar-cliente-link" hidden>Editar seleccionado</a>
+          </div>
+
+          <div class="cliente-desplegable" id="cliente-desplegable" hidden>
+            <input type="search" id="cliente-buscar" placeholder="Buscar por nombre, DNI, teléfono o correo…"
+                   autocomplete="off">
+            <ul class="lista-clientes" id="cliente-lista"
+                data-url="{{ url_for('main.api_clientes') }}">
+              <li data-accion="crear" class="cliente-crear-item">
+                <button type="button" class="lista-cliente-opcion cliente-crear-btn" id="abrir-crear-cliente">
+                  <strong>+ Crear cliente</strong>
+                  <small class="muted">Si no lo encuentras, créalo aquí</small>
+                </button>
+              </li>
+            </ul>
+          </div>
+          <span class="field-error campo-aviso" id="cliente-error" role="alert"{% if not _cerr %} hidden{% endif %}>{{ _cerr or '' }}</span>
+        </div>
+
+{# Modal para crear cliente #}
+<div class="modal-overlay" id="modal-crear-cliente" hidden>
+  <div class="modal modal-ancha" role="dialog" aria-modal="true" aria-labelledby="modal-cliente-titulo">
+    <h3 class="modal-titulo" id="modal-cliente-titulo">Nuevo cliente</h3>
+    <div id="form-crear-cliente" class="form" role="form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="origen" value="{{ 'reparacion' if request.blueprint == 'reparaciones' else '' }}">
+      <div class="field">
+        <label for="nc-nombre">Nombre *</label>
+        <input id="nc-nombre" name="nombre" required maxlength="120" autocomplete="off">
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="nc-dni">DNI / NIF</label>
+          <input id="nc-dni" name="dni" maxlength="20" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="nc-telefono">Teléfono</label>
+          <input id="nc-telefono" name="telefono" maxlength="30" autocomplete="off">
+        </div>
+      </div>
+      <div class="field">
+        <label for="nc-correo">Correo electrónico</label>
+        <input id="nc-correo" name="correo" type="email" maxlength="120" autocomplete="off">
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="nc-codigo-postal">Código postal *</label>
+          <input id="nc-codigo-postal" name="codigo_postal" maxlength="10" inputmode="numeric"
+                 autocomplete="postal-code" placeholder="Ej.: 08720">
+        </div>
+        <div class="field">
+          <label for="nc-direccion">Dirección</label>
+          <input id="nc-direccion" name="direccion" maxlength="255" autocomplete="off">
+        </div>
+      </div>
+      <div class="modal-actions" style="flex-direction: column; align-items: flex-end;">
+        <button type="button" id="nc-submit">Crear cliente</button>
+        <button type="button" class="button button-quiet" id="cerrar-crear-cliente">Cancelar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var modal = document.getElementById('modal-crear-cliente');
+  var abrir = document.getElementById('abrir-crear-cliente');
+  var cerrar = document.getElementById('cerrar-crear-cliente');
+  var form = document.getElementById('form-crear-cliente');
+  var hiddenId = document.getElementById('cliente_id');
+  var nombreSel = document.getElementById('cliente-seleccionado-nombre');
+  var detalleSel = document.getElementById('cliente-seleccionado-detalle');
+  var editar = document.getElementById('editar-cliente-link');
+  var buscar = document.getElementById('cliente-buscar');
+  var lista = document.getElementById('cliente-lista');
+  var picker = document.getElementById('cliente-picker');
+  var trigger = document.getElementById('cliente-trigger');
+  var desplegable = document.getElementById('cliente-desplegable');
+  var VOLVER = {{ request.path|tojson }};
+  var urlBuscar = lista ? lista.dataset.url : '';
+  var peticion = 0;
+
+  function urlEditar(id) {
+    return '/crm/' + id + '/editar?volver=' + encodeURIComponent(VOLVER);
+  }
+
+  function abrirDesplegable() {
+    if (!desplegable) return;
+    desplegable.hidden = false;
+    if (buscar) { buscar.value = ''; buscar.focus(); }
+    cargarClientes('');
+  }
+  function cerrarDesplegable() {
+    if (!desplegable) return;
+    desplegable.hidden = true;
+  }
+  function toggleDesplegable() {
+    if (!desplegable) return;
+    if (desplegable.hidden) abrirDesplegable(); else cerrarDesplegable();
+  }
+
+  // Búsqueda de clientes en el servidor (la lista ya no se incrusta entera).
+  function itemCliente(c) {
+    var li = document.createElement('li');
+    li.dataset.id = c.id;
+    li.dataset.nombre = c.nombre;
+    li.dataset.detalle = c.detalle || '';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lista-cliente-opcion';
+    btn.dataset.id = c.id;
+    btn.dataset.nombre = c.nombre;
+    var fuerte = document.createElement('strong');
+    fuerte.textContent = c.nombre;
+    btn.appendChild(fuerte);
+    if (c.detalle) {
+      var pequeno = document.createElement('small');
+      pequeno.className = 'muted';
+      pequeno.textContent = c.detalle;
+      btn.appendChild(pequeno);
+    }
+    li.appendChild(btn);
+    return li;
+  }
+
+  function cargarClientes(q) {
+    if (!lista || !urlBuscar) return;
+    var idPeticion = ++peticion;
+    fetch(urlBuscar + '?q=' + encodeURIComponent(q || ''), {
+      headers: { 'Accept': 'application/json' },
+      credentials: 'same-origin'
+    }).then(function (r) {
+      return r.json();
+    }).then(function (datos) {
+      if (idPeticion !== peticion || !datos || !datos.ok) return; // respuesta vieja
+      lista.querySelectorAll('li[data-id]').forEach(function (li) { li.remove(); });
+      var crear = lista.querySelector('li[data-accion="crear"]');
+      (datos.clientes || []).forEach(function (c) {
+        var li = itemCliente(c);
+        if (crear) lista.insertBefore(li, crear); else lista.appendChild(li);
+      });
+    }).catch(function () { /* sin conexión: se queda lo cargado */ });
+  }
+
+  function limpiarModalCliente() {
+    if (!form) return;
+    form.querySelectorAll('input').forEach(function (inp) {
+      if (inp.type === 'hidden') return; // mantener csrf
+      inp.value = '';
+    });
+  }
+  function mostrarModal() {
+    cerrarDesplegable();
+    if (!modal) return;
+    limpiarModalCliente();
+    // Lo escrito en el buscador se entiende como el nombre del cliente que se
+    // va a crear: se precarga en el formulario del alta rápida.
+    var n = document.getElementById('nc-nombre');
+    var escrito = buscar ? buscar.value.trim() : '';
+    if (n && escrito) n.value = escrito;
+    modal.hidden = false;
+    if (n) {
+      n.focus();
+      if (n.value) n.setSelectionRange(n.value.length, n.value.length);
+    }
+  }
+  function ocultarModal() { if (modal) { modal.hidden = true; limpiarModalCliente(); } }
+
+  function marcarSeleccion(id) {
+    if (!lista) return;
+    lista.querySelectorAll('.lista-cliente-opcion').forEach(function (btn) {
+      if (btn.dataset && btn.dataset.id) {
+        btn.classList.toggle('seleccionado', String(btn.dataset.id) === String(id));
+      }
+    });
+  }
+
+  function seleccionarCliente(id, nombre, detalle) {
+    if (hiddenId) {
+      hiddenId.value = id || '';
+      // Aviso para que la ficha autoguarde el cambio de cliente.
+      hiddenId.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (nombreSel) {
+      nombreSel.textContent = nombre || 'Ningún cliente seleccionado';
+      nombreSel.classList.toggle('muted', !id);
+    }
+    if (detalleSel) {
+      detalleSel.textContent = id ? (detalle || '') : '';
+      detalleSel.hidden = !id || !detalle;
+    }
+    if (editar) {
+      if (id) {
+        editar.hidden = false;
+        editar.href = urlEditar(id);
+      } else {
+        editar.hidden = true;
+        editar.removeAttribute('href');
+      }
+    }
+    marcarSeleccion(id);
+    cerrarDesplegable();
+  }
+
+  if (trigger) trigger.addEventListener('click', function (e) { e.preventDefault(); toggleDesplegable(); });
+
+  document.addEventListener('click', function (e) {
+    if (picker && !picker.contains(e.target)) cerrarDesplegable();
+  });
+
+  if (lista) {
+    lista.addEventListener('click', function (e) {
+      var btn = e.target.closest('.lista-cliente-opcion');
+      if (!btn) return;
+      if (btn.id === 'abrir-crear-cliente' || (btn.closest('li') && btn.closest('li').dataset.accion === 'crear')) {
+        e.preventDefault();
+        mostrarModal();
+        return;
+      }
+      var id = btn.dataset ? btn.dataset.id : '';
+      var nombre = btn.dataset ? btn.dataset.nombre : '';
+      var li = btn.closest('li');
+      var detalle = li && li.dataset ? (li.dataset.detalle || '') : '';
+      if (id) seleccionarCliente(id, nombre, detalle);
+    });
+  }
+
+  var temporizadorBusqueda = null;
+  if (buscar) buscar.addEventListener('input', function () {
+    clearTimeout(temporizadorBusqueda);
+    temporizadorBusqueda = setTimeout(function () { cargarClientes(buscar.value); }, 200);
+  });
+
+  if (cerrar) cerrar.addEventListener('click', function () { ocultarModal(); });
+  if (modal) modal.addEventListener('click', function (e) {
+    if (e.target !== modal) return;
+    var box = modal.querySelector('.modal');
+    if (box) {
+      var r = box.getBoundingClientRect();
+      var margen = 48; // ~2 dedos de distancia del cuadro
+      var cerca = e.clientX >= r.left - margen && e.clientX <= r.right + margen &&
+                  e.clientY >= r.top - margen && e.clientY <= r.bottom + margen;
+      if (cerca) return; // clic demasiado cerca: no cerrar por accidente
+    }
+    if (confirm('¿Cerrar el formulario de cliente? Se perderán los datos no guardados.')) ocultarModal();
+  });
+
+  if (editar) {
+    editar.addEventListener('click', function (e) {
+      var id = hiddenId ? hiddenId.value : '';
+      if (!id) { e.preventDefault(); alert('Selecciona un cliente primero.'); return; }
+    });
+  }
+
+  var ncSubmit = document.getElementById('nc-submit');
+  function enviarNuevoCliente() {
+    if (!form) return;
+    var cp = document.getElementById('nc-codigo-postal');
+    if (cp && !cp.value.trim()) {
+      alert('El código postal es obligatorio.');
+      cp.focus();
+      return;
+    }
+    var fd = new FormData();
+    form.querySelectorAll('input, textarea, select').forEach(function (inp) {
+      if (!inp.name) return;
+      fd.append(inp.name, inp.value);
+    });
+    fetch('{{ url_for("main.api_clientes") }}', {
+      method: 'POST',
+      body: fd,
+      headers: { 'Accept': 'application/json' }
+    }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, datos: d }; }); })
+      .then(function (res) {
+        if (res.ok && res.datos && res.datos.ok) {
+          var id = res.datos.id;
+          var nombre = res.datos.nombre || ('Cliente ' + id);
+          var telNuevo = (document.getElementById('nc-telefono') || {}).value || '';
+          var mailNuevo = (document.getElementById('nc-correo') || {}).value || '';
+          var detalleNuevo = [telNuevo, mailNuevo].filter(function (v) { return v; }).join(' · ');
+          var crearLi = lista ? lista.querySelector('li[data-accion="crear"]') : null;
+          var li = document.createElement('li');
+          li.dataset.id = id;
+          li.dataset.nombre = nombre;
+          li.dataset.detalle = detalleNuevo;
+          li.dataset.texto = (nombre + ' ' + telNuevo + ' ' + mailNuevo).toLowerCase();
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'lista-cliente-opcion';
+          btn.dataset.id = id;
+          btn.dataset.nombre = nombre;
+          btn.innerHTML = '<strong></strong><small class="muted"></small>';
+          btn.querySelector('strong').textContent = nombre;
+          btn.querySelector('small').textContent = detalleNuevo;
+          li.appendChild(btn);
+          if (lista && crearLi) lista.insertBefore(li, crearLi); else if (lista) lista.appendChild(li);
+          seleccionarCliente(id, nombre, detalleNuevo);
+          ocultarModal();
+          return;
+        }
+        alert(res.datos && res.datos.error ? res.datos.error : 'No se pudo crear el cliente.');
+      }).catch(function () { alert('No se pudo crear el cliente.'); });
+  }
+  if (ncSubmit) ncSubmit.addEventListener('click', enviarNuevoCliente);
+  if (form) {
+    form.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        enviarNuevoCliente();
+      }
+    });
+  }
+
+  function pintarActual(id, nombre, detalle) {
+    if (hiddenId) hiddenId.value = id;
+    if (nombreSel) { nombreSel.textContent = nombre || ''; nombreSel.classList.toggle('muted', !nombre); }
+    if (detalleSel) { detalleSel.textContent = detalle || ''; detalleSel.hidden = !detalle; }
+    if (editar) { editar.hidden = false; editar.href = urlEditar(id); }
+    marcarSeleccion(id);
+  }
+
+  // Cliente ya seleccionado: los datos llegan del servidor; si no, se piden por id.
+  var actualId = trigger ? trigger.dataset.actualId : '';
+  if (actualId) {
+    pintarActual(actualId, trigger.dataset.actualNombre || '', trigger.dataset.actualDetalle || '');
+  } else if (hiddenId && hiddenId.value && urlBuscar) {
+    fetch(urlBuscar + '?id=' + encodeURIComponent(hiddenId.value), {
+      headers: { 'Accept': 'application/json' },
+      credentials: 'same-origin'
+    }).then(function (r) {
+      return r.json();
+    }).then(function (datos) {
+      var c = datos && datos.ok && datos.clientes && datos.clientes[0];
+      if (c) pintarActual(c.id, c.nombre, c.detalle);
+    }).catch(function () { /* se queda sin nombre visible */ });
+  }
+})();
+</script>

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide container-pos{% endblock %}
+{% block title %}Caja · POS{% endblock %}
+{% block search_bar %}{% endblock %}
+
+{% block content %}
+<nav class="pos-nav">
+  <a class="pos-brand" href="{{ url_for('pos.entrada') }}">🧾 <span>POS</span></a>
+  <div class="pos-tabs">
+    <a href="{{ url_for('pos.venta') }}">Venta</a>
+    <a href="{{ url_for('pos.cerrar') }}">Caja</a>
+    <a href="{{ url_for('pos.cajeros') }}">Cajeros</a>
+    <a href="{{ url_for('pos.metodos') }}">Métodos de pago</a>
+    <a href="{{ url_for('pos.reportes') }}">Reportes</a>
+  </div>
+  <div class="pos-usuario">
+    {% if pos_cajero %}
+    <span class="chip chip-on" title="Cajero identificado">{{ pos_cajero.nombre }}</span>
+    <form method="post" action="{{ url_for('pos.caja_salir') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="link">Cambiar de cajero</button>
+    </form>
+    {% else %}
+    <span class="chip chip-off">Sin identificar</span>
+    {% endif %}
+  </div>
+</nav>
+
+{% block pos_content %}{% endblock %}
+{% endblock %}

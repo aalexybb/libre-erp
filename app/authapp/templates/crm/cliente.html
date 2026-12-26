@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}CRM · {{ cliente.nombre }} · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">CRM</span>
+      <h1>{{ cliente.nombre }}</h1>
+      <p class="subtitle">Ficha 360º del cliente: datos, reparaciones, antivirus y ventas.</p>
+    </div>
+    <div class="head-actions">
+      <a class="btn-ghost" href="{{ url_for('crm.editar', cliente_id=cliente.id) }}">Editar cliente</a>
+      <a class="btn-ghost" href="{{ url_for('crm.lista') }}">Volver al CRM</a>
+    </div>
+  </div>
+
+  <div class="pos-grid" style="margin-top:1rem;">
+    <div class="pos-panel">
+      <h2 class="section-title" style="margin-top:0;">Datos del cliente</h2>
+      <ul class="pos-lista">
+        <li><span>Nombre</span><strong>{{ cliente.nombre }}</strong></li>
+        <li><span>DNI / NIF</span><strong>{{ cliente.dni or '—' }}</strong></li>
+        <li><span>Teléfono</span><strong>{{ cliente.telefono or '—' }}</strong></li>
+        <li><span>Correo</span><strong>{{ cliente.correo or '—' }}</strong></li>
+        <li><span>Código postal</span><strong>{{ cliente.codigo_postal or '—' }}</strong></li>
+        <li><span>Dirección</span><strong>{{ cliente.direccion or '—' }}</strong></li>
+        <li><span>Comunicaciones</span><strong>{{ 'Sí' if cliente.acepta_comunicaciones else 'No' }}</strong></li>
+      </ul>
+      {% if cliente.notas_internas %}
+      <p style="margin-top:0.8rem;"><strong>Notas internas:</strong><br>{{ cliente.notas_internas }}</p>
+      {% endif %}
+    </div>
+
+    <div class="pos-panel pos-panel-venta">
+      <h2 class="section-title" style="margin-top:0;">Resumen</h2>
+      <div class="pos-resumen">
+        <div class="pos-dato"><span>Reparaciones</span><strong>{{ reparaciones|length }}</strong></div>
+        <div class="pos-dato"><span>Antivirus</span><strong>{{ antivirus|length }}</strong></div>
+        <div class="pos-dato"><span>Ventas (cobradas)</span><strong>{{ tickets_cobrados_count }}</strong></div>
+        <div class="pos-dato"><span>Total ventas cobradas</span><strong>{{ total_cobrado|money }}</strong></div>
+      </div>
+      <p class="muted" style="margin-top:0.5rem;">Incluye tickets asociados a este cliente. Las ventas ligadas a reparaciones/antivirus aparecen si el ticket quedó asociado al cliente.</p>
+    </div>
+  </div>
+</section>
+
+<section class="card" style="margin-top:1rem;">
+  <div class="head">
+    <div>
+      <h2 class="section-title" style="margin:0;">Reparaciones</h2>
+      <p class="subtitle">Historial de reparaciones del cliente.</p>
+    </div>
+  </div>
+  {% if reparaciones %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Nº</th>
+          <th>Fecha</th>
+          <th>Dispositivo</th>
+          <th>Estado</th>
+          <th>Precio</th>
+          <th>Técnico</th>
+          <th>Ticket</th>
+          <th class="col-acciones">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in reparaciones %}
+        <tr>
+          <td><strong>{{ r.numero }}</strong></td>
+          <td>{{ r.created_at.strftime('%d/%m/%Y') if r.created_at else '—' }}</td>
+          <td>
+            {% if r.dispositivo %}
+              <strong>{{ r.dispositivo.nombre }}</strong>
+              <span class="muted">{{ [r.dispositivo.marca, r.dispositivo.imei]|select|join(' · ') }}</span>
+            {% else %}—{% endif %}
+          </td>
+          <td><span class="chip">{{ rep_estado_etiquetas.get(r.estado, r.estado) }}</span></td>
+          <td>{{ r.precio|money if r.precio is not none else 'Pendiente' }}</td>
+          <td>{{ r.tecnico.nombre if r.tecnico else '—' }}</td>
+          <td>
+            {% if r.ticket %}
+              <a class="link" href="{{ url_for('pos.ticket', ticket_id=r.ticket.id) }}" target="_blank">{{ r.ticket.numero }}</a>
+            {% else %}—{% endif %}
+          </td>
+          <td class="col-acciones">
+            <a class="link" href="{{ url_for('reparaciones.ficha', reparacion_id=r.id) }}">Ver ficha</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-foot">{{ reparaciones|length }} reparación{{ 'es' if reparaciones|length != 1 }}</p>
+  {% else %}
+  <div class="empty"><p>Este cliente no tiene reparaciones.</p></div>
+  {% endif %}
+</section>
+
+<section class="card" style="margin-top:1rem;">
+  <div class="head">
+    <div>
+      <h2 class="section-title" style="margin:0;">Antivirus</h2>
+      <p class="subtitle">Licencias/antivirus contratados, vigencia y cobros.</p>
+    </div>
+  </div>
+  {% if antivirus %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Nº</th>
+          <th>Producto</th>
+          <th>Móvil</th>
+          <th>Estado</th>
+          <th>Vigencia</th>
+          <th>Precio</th>
+          <th>Ticket</th>
+          <th class="col-acciones">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in antivirus %}
+        <tr>
+          <td><strong>{{ a.numero }}</strong></td>
+          <td>{{ a.producto.nombre if a.producto else '—' }}</td>
+          <td>
+            {{ a.modelo_movil or '—' }}
+            {% if a.imei_movil %}<span class="muted">IMEI {{ a.imei_movil }}</span>{% endif %}
+          </td>
+          <td>
+            <span class="chip {{ 'chip-on' if a.estado == 'activo' else ('chip-off' if a.estado == 'cancelado' else '') }}">
+              {{ av_estado_etiquetas.get(a.estado, a.estado) }}
+            </span>
+            {% if a.vencido and a.estado == 'activo' %}<span class="chip chip-off" style="margin-left:0.3rem;">Vencido</span>{% endif %}
+          </td>
+          <td>
+            {% if a.fecha_inicio %}{{ a.fecha_inicio.strftime('%d/%m/%Y') }}{% else %}—{% endif %}
+            →
+            {% if a.fecha_vencimiento %}{{ a.fecha_vencimiento.strftime('%d/%m/%Y') }}{% else %}—{% endif %}
+          </td>
+          <td>{{ a.precio|money }}</td>
+          <td>{% if a.ticket %}<a class="link" href="{{ url_for('pos.ticket', ticket_id=a.ticket.id) }}" target="_blank">{{ a.ticket.numero }}</a>{% else %}—{% endif %}</td>
+          <td class="col-acciones"><a class="link" href="{{ url_for('antivirus.ficha', antivirus_id=a.id) }}">Ver ficha</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-foot">{{ antivirus|length }} registro{{ 's' if antivirus|length != 1 }}</p>
+  {% else %}
+  <div class="empty"><p>Este cliente no tiene antivirus registrados.</p></div>
+  {% endif %}
+</section>
+
+<section class="card" style="margin-top:1rem;">
+  <div class="head">
+    <div>
+      <h2 class="section-title" style="margin:0;">Ventas (tickets POS)</h2>
+      <p class="subtitle">Tickets asociados al cliente (ventas directas y cobros vinculados).</p>
+    </div>
+  </div>
+  {% if tickets %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Ticket</th>
+          <th>Fecha</th>
+          <th>Estado</th>
+          <th>Método</th>
+          <th>Líneas</th>
+          <th>Total</th>
+          <th class="col-acciones">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tickets %}
+        <tr>
+          <td><strong>{{ t.numero }}</strong></td>
+          <td>
+            {% if t.cobrado_at %}{{ t.cobrado_at|fecha_hora }}
+            {% elif t.anulado_at %}{{ t.anulado_at|fecha_hora }}
+            {% else %}{{ t.created_at|fecha_hora }}{% endif %}
+          </td>
+          <td>
+            <span class="chip {{ 'chip-on' if t.estado == 'cobrado' else ('chip-off' if t.estado == 'anulado' else '') }}">
+              {{ ticket_estado_etiquetas.get(t.estado, t.estado) }}
+            </span>
+          </td>
+          <td>{{ t.metodo_pago.nombre if t.metodo_pago else '—' }}</td>
+          <td>
+            {% if t.lineas %}
+              {% for l in t.lineas %}
+                <div>{{ l.cantidad|cantidad }} × {{ l.descripcion }}{% if l.serie and l.serie.numero_serie %} <span class="muted">({{ l.serie.numero_serie }})</span>{% endif %}</div>
+              {% endfor %}
+            {% else %}—{% endif %}
+          </td>
+          <td><strong>{{ t.total|money }}</strong></td>
+          <td class="col-acciones">
+            <a class="link" href="{{ url_for('pos.ticket', ticket_id=t.id) }}" target="_blank">Ver ticket</a>
+            {% if t.estado in ['cobrado', 'anulado'] %}
+            <a class="link" href="{{ url_for('pos.ticket_imprimir', ticket_id=t.id) }}" target="_blank">Imprimir ticket</a>
+            <a class="link" href="{{ url_for('pos.factura_pdf', ticket_id=t.id) }}" target="_blank">Factura PDF</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-foot">{{ tickets|length }} ticket{{ 's' if tickets|length != 1 }} · Total cobrado: <strong>{{ total_cobrado|money }}</strong></p>
+  {% else %}
+  <div class="empty"><p>Este cliente no tiene ventas/tickets asociados.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,396 @@
+{% extends "base.html" %}
+{% block body_class %}body-venta{% endblock %}
+{% block container_class %}container-bleed{% endblock %}
+{% block title %}Venta · POS{% endblock %}
+{% block search_bar %}{% endblock %}
+
+{% block content %}
+{# Pantalla de venta: interfaz aparte (sin menú POS), solo vender o volver. #}
+<section class="pos-app" id="pos-venta"
+         data-csrf="{{ csrf_token }}"
+         data-ticket="{{ ticket.id }}"
+         data-total="{{ ticket.total }}"
+         data-sel="{{ sel }}"
+         data-sin-precio="{{ 1 if cajero and not cajero.puede_precio else 0 }}"
+         data-sin-descuento="{{ 1 if cajero and not cajero.puede_descuento else 0 }}"
+         data-puede-anular="{{ 1 if cajero and cajero.puede_anular else 0 }}"
+         data-url-anadir="{{ url_for('pos.linea_aniadir') }}"
+         data-url-cliente="{{ url_for('pos.ticket_cliente') }}"
+         data-url-clientes-api="{{ url_for('pos.api_clientes') }}"
+         data-url-productos-api="{{ url_for('pos.api_productos') }}"
+         data-url-linea-editar="{{ url_for('pos.linea_editar', linea_id=0) }}"
+         data-url-cobros="{{ url_for('pos.api_cobros') }}"
+         data-url-metodo="{{ url_for('pos.ticket_cambiar_metodo', ticket_id=0) }}"
+         data-url-anular="{{ url_for('pos.ticket_anular', ticket_id=0) }}"
+         data-url-reenviar-ticket="{{ url_for('pos.ticket_enviar', ticket_id=0) }}"
+         data-url-reenviar-factura="{{ url_for('pos.factura_enviar', ticket_id=0) }}"
+         data-url-imprimir-ticket="{{ url_for('pos.ticket_imprimir', ticket_id=0) }}"
+         data-url-factura="{{ url_for('pos.factura_imprimir', ticket_id=0) }}"
+         data-url-factura-pdf="{{ url_for('pos.factura_pdf', ticket_id=0) }}">
+
+  {# ============================================ menú de pedidos (~10 %) #}
+  <header class="pos-topbar">
+    <a class="pos-volver" href="{{ url_for('pos.entrada') }}">← Atrás</a>
+
+    <div class="pos-pedidos" role="tablist" aria-label="Pedidos en curso">
+      {% for t in tickets %}
+      <form method="post" action="{{ url_for('pos.ticket_abrir', ticket_id=t.id) }}"
+            class="pos-pedido-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit"
+                class="pos-pedido{{ ' activo' if t.id == ticket.id }}"
+                {% if t.id == ticket.id %}aria-current="page"{% endif %}>
+          <strong>Pedido {{ t.numero }}</strong>
+          <small>{{ t.lineas | length }} líneas · {{ t.total | money }}</small>
+        </button>
+      </form>
+      {% endfor %}
+      <form method="post" action="{{ url_for('pos.ticket_nuevo') }}" class="pos-pedido-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="pos-pedido pos-pedido-nuevo"
+                title="Nuevo pedido" aria-label="Nuevo pedido">＋</button>
+      </form>
+    </div>
+
+    <button type="button" class="pos-volver pos-cobros-btn" id="btn-cobros" title="Ver cobros, cambiar método, reenviar o reembolsar">Cobros</button>
+    <div class="pos-topbar-caja">Caja #{{ caja.id }} · <strong>{{ cajero.nombre }}</strong></div>
+  </header>
+
+  <div class="pos-layout">
+    {# ================================================== ticket (30 %) #}
+    <section class="pos-ticket">
+      <div class="pos-ticket-cab">
+        <div>
+          <h1 class="section-title">Pedido {{ ticket.numero }}</h1>
+          <p class="subtitle">
+            {% if ticket.cliente %}
+              Cliente: <strong id="pos-cliente-nombre">{{ ticket.cliente.nombre }}</strong>
+            {% else %}
+              <span id="pos-cliente-nombre" class="muted">Sin cliente</span>
+            {% endif %}
+          </p>
+        </div>
+        <div class="pos-ticket-acciones">
+          <button type="button" class="button button-quiet" id="btn-cliente">
+            {{ 'Cambiar' if ticket.cliente else 'Añadir' }} cliente
+          </button>
+          {% if ticket.lineas %}
+          <form method="post" action="{{ url_for('pos.ticket_vaciar') }}"
+                data-confirm="¿Vaciar todo el pedido? Se quitarán todas las líneas.">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="button button-danger-quiet">Vaciar</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if ticket.lineas %}
+      <ul class="pos-lineas">
+        {% for linea in ticket.lineas %}
+        <li class="pos-linea{% if sel == linea.id|string %} activa{% endif %}"
+            data-linea="{{ linea.id }}"
+            data-cantidad="{{ linea.cantidad }}"
+            data-precio="{{ linea.precio_unitario }}"
+            data-descuento="{{ linea.descuento_pct }}"
+            {% if linea.serie_id %}data-serie="1"{% endif %}>
+          <div class="pos-linea-info">
+            <strong>{{ linea.descripcion }}</strong>
+            {% if linea.variante_texto %}<small>{{ linea.variante_texto }}</small>{% endif %}
+            {% if linea.serie_id and linea.serie %}<small>NS: {{ linea.serie.numero_serie }}</small>{% endif %}
+            <small class="muted">
+              {{ linea.cantidad | cantidad }} × {{ linea.precio_unitario | money }}
+              · dto {{ linea.descuento_pct | pct }} · {{ linea.impuesto_pct | pct }} inc.
+            </small>
+          </div>
+          <div class="pos-linea-total">
+            <strong>{{ linea.total | money }}</strong>
+            <form method="post"
+                  action="{{ url_for('pos.linea_eliminar', linea_id=linea.id) }}"
+                  data-confirm="¿Quitar «{{ linea.descripcion }}» del pedido?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="icon-btn" title="Quitar línea" aria-label="Quitar línea">✕</button>
+            </form>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty pos-vacio">
+        <p><strong>Pedido vacío</strong></p>
+        <p>Toca un producto de la derecha o acerca el código de barras al lector.</p>
+      </div>
+      {% endif %}
+
+      {# ------------------------------------------------ teclado numérico #}
+      <div class="pos-teclado" id="pos-teclado">
+        <p class="pos-teclado-estado" id="tecla-estado">Elige una línea del pedido</p>
+
+        <div class="pos-teclado-modos" role="group" aria-label="Campo a editar">
+          <button type="button" class="activo" data-modo="cantidad">Cant.</button>
+          <button type="button" data-modo="precio"
+                  {% if cajero and not cajero.puede_precio %}disabled
+                  title="Tu cajero no tiene permiso para cambiar precios"{% endif %}>
+            Precio €
+          </button>
+          <button type="button" data-modo="descuento"
+                  {% if cajero and not cajero.puede_descuento %}disabled
+                  title="Tu cajero no tiene permiso para aplicar descuentos"{% endif %}>
+            Dto %
+          </button>
+        </div>
+
+        <div class="pos-teclado-pantalla" id="tecla-valor">—</div>
+
+        <div class="pos-teclado-teclas">
+          <button type="button" data-tecla="7">7</button>
+          <button type="button" data-tecla="8">8</button>
+          <button type="button" data-tecla="9">9</button>
+          <button type="button" data-tecla="borrar" aria-label="Borrar">⌫</button>
+          <button type="button" data-tecla="4">4</button>
+          <button type="button" data-tecla="5">5</button>
+          <button type="button" data-tecla="6">6</button>
+          <button type="button" data-tecla="C" aria-label="Limpiar">C</button>
+          <button type="button" data-tecla="1">1</button>
+          <button type="button" data-tecla="2">2</button>
+          <button type="button" data-tecla="3">3</button>
+          <button type="button" data-tecla=",">,</button>
+          <button type="button" data-tecla="0" class="tecla-cero">0</button>
+          <button type="button" data-tecla="00" class="tecla-cero">00</button>
+          <button type="button" data-tecla="aplicar" class="tecla-aplicar">✔</button>
+        </div>
+      </div>
+
+      {# Validar/cobrar: el total va en el propio botón, bajo el teclado. #}
+      <button type="button" class="pos-validar" id="btn-validar"
+              {% if not ticket.lineas %}disabled{% endif %}>
+        Validar {{ ticket.total | money }}
+      </button>
+
+      <form id="form-linea" method="post" hidden>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="campo" value="">
+        <input type="hidden" name="cantidad" value="">
+        <input type="hidden" name="precio_unitario" value="">
+        <input type="hidden" name="descuento_pct" value="">
+      </form>
+    </section>
+
+    {# ============================================== catálogo (70 %) #}
+    <section class="pos-catalogo">
+      <div class="pos-buscador">
+        <div class="pos-buscador-campo">
+          <input type="search" id="pos-buscar"
+                 placeholder="Buscar por nombre o código de barras…"
+                 autocomplete="off" autofocus>
+          <span class="pos-buscador-lupa" aria-hidden="true">🔍</span>
+        </div>
+      </div>
+      <div class="pos-catalogo-grid" id="pos-grid" aria-live="polite"></div>
+    </section>
+  </div>
+
+  {# ------------------------------------------------ formularios del JS #}
+  <form id="form-anadir" method="post" action="{{ url_for('pos.linea_aniadir') }}" hidden>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="producto_id" value="">
+    <input type="hidden" name="serie_id" value="">
+    <input type="hidden" name="cantidad" value="1">
+  </form>
+
+  <form id="form-cliente" method="post" action="{{ url_for('pos.ticket_cliente') }}" hidden>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="cliente_id" value="">
+  </form>
+
+  {# ==================================================== modal cliente #}
+  <div class="modal-overlay" id="modal-cliente" hidden>
+    <div class="modal modal-ancha" role="dialog" aria-modal="true" aria-labelledby="cliente-titulo">
+      <h3 id="cliente-titulo" class="modal-titulo">Cliente del pedido</h3>
+
+      <div class="modal-pestanas">
+        <button type="button" class="pestana activa" data-pestana="existente">Buscar existente</button>
+        <button type="button" class="pestana" data-pestana="nuevo">Cliente nuevo</button>
+      </div>
+
+      <div class="pestana-contenido" data-contenido="existente">
+        <input type="search" id="cliente-buscar" placeholder="Buscar por nombre, DNI, teléfono o correo…"
+               autocomplete="off">
+        <ul class="lista-clientes" id="cliente-lista">
+          {% for c in clientes %}
+          <li data-texto="{{ (c.nombre ~ ' ' ~ (c.dni or '') ~ ' ' ~ (c.telefono or '') ~ ' ' ~ (c.correo or '')) | lower }}">
+            <button type="button" class="lista-cliente-opcion" data-id="{{ c.id }}" data-nombre="{{ c.nombre }}">
+              <strong>{{ c.nombre }}</strong>
+              <small class="muted">{{ c.telefono or c.correo or c.dni or '' }}</small>
+            </button>
+          </li>
+          {% else %}
+          <li class="muted" id="lista-vacia">Todavía no hay clientes: crea uno en la pestaña «Cliente nuevo».</li>
+          {% endfor %}
+        </ul>
+        <div class="modal-actions">
+          <button type="button" class="button button-quiet" data-cierra="modal-cliente">Cancelar</button>
+        </div>
+      </div>
+
+      <div class="pestana-contenido" data-contenido="nuevo" hidden>
+        <form id="form-cliente-rapido" class="form" novalidate>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="field">
+            <label for="cr-nombre">Nombre *</label>
+            <input id="cr-nombre" name="nombre" required maxlength="120">
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="cr-telefono">Teléfono</label>
+              <input id="cr-telefono" name="telefono" maxlength="30">
+            </div>
+            <div class="field">
+              <label for="cr-correo">Correo</label>
+              <input id="cr-correo" name="correo" type="email" maxlength="120">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="cr-dni">DNI</label>
+              <input id="cr-dni" name="dni" maxlength="20">
+            </div>
+            <div class="field">
+              <label for="cr-direccion">Dirección</label>
+              <input id="cr-direccion" name="direccion" maxlength="255">
+            </div>
+          </div>
+          <p class="field-error" id="cliente-error" hidden></p>
+          <div class="modal-actions">
+            <button type="button" class="button button-quiet" data-cierra="modal-cliente">Cancelar</button>
+            <button type="submit">Crear y añadir</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  {# ====================================================== modal serie #}
+  <div class="modal-overlay" id="modal-serie" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="serie-titulo">
+      <h3 id="serie-titulo" class="modal-titulo">Elige la unidad</h3>
+      <p class="modal-texto" id="serie-producto"></p>
+      <ul class="lista-series" id="serie-lista"></ul>
+      <div class="modal-actions">
+        <button type="button" class="button button-quiet" data-cierra="modal-serie">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  {# ====================================================== modal cobro #}
+  <div class="modal-overlay" id="modal-cobro" hidden>
+    <div class="modal modal-ancha" role="dialog" aria-modal="true" aria-labelledby="cobro-titulo">
+      <h3 id="cobro-titulo" class="modal-titulo">Cobrar pedido</h3>
+
+      <div class="cobro-total">
+        <span>Total a pagar</span>
+        <strong id="cobro-total">{{ ticket.total | money }}</strong>
+      </div>
+
+      <form id="form-cobro" class="form" method="post" action="{{ url_for('pos.cobro') }}" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="metodo_pago_id" id="cobro-metodo"
+               value="{{ metodos[0].id if metodos else '' }}">
+        <input type="hidden" name="pagos_json" id="pagos_json" value="">
+
+        <div style="margin-bottom:.6rem; display:flex; gap:.5rem; flex-wrap:wrap;">
+          <button type="button" class="button small button-quiet" id="btn-modo-mixto">Pago mixto</button>
+          <span class="muted" id="modo-pago-label">Pago simple</span>
+        </div>
+
+        <div id="bloque-pago-simple">
+          <div class="cobro-metodos" id="cobro-metodos">
+            {% for m in metodos %}
+            <button type="button" class="cobro-metodo{% if loop.first %} activo{% endif %}"
+                    data-id="{{ m.id }}" data-efectivo="{{ '1' if m.es_efectivo else '0' }}">
+              {{ m.nombre }}
+            </button>
+            {% endfor %}
+          </div>
+          {% if not metodos %}
+          <p class="field-error">No hay métodos de pago activos: da de alta alguno en «Métodos de pago».</p>
+          {% endif %}
+
+          <div class="field" id="campo-entregado"
+               {% if not metodos or not metodos[0].es_efectivo %}hidden{% endif %}>
+            <label for="entregado">Entregado (€)</label>
+            <input id="entregado" name="entregado" type="text" inputmode="decimal"
+                   autocomplete="off" placeholder="0,00">
+            <div class="cobro-rapido" id="cobro-rapido"></div>
+            <div class="cobro-cambio" id="cobro-cambio" hidden>
+              Cambio: <strong id="cobro-cambio-valor">0,00 €</strong>
+            </div>
+          </div>
+        </div>
+
+        <div id="bloque-pago-mixto" hidden>
+          <p class="muted" style="margin:0 0 .5rem;">Reparte el total entre varios métodos. La suma debe ser igual al total.</p>
+          <div id="pagos-mixtos-lista"></div>
+          <div style="margin-top:.5rem; display:flex; gap:.5rem; flex-wrap:wrap;">
+            <button type="button" class="button small button-quiet" id="btn-add-pago">+ Añadir pago</button>
+          </div>
+          <div class="arqueo-vista" style="margin-top:.6rem;">
+            <div class="pos-dato"><span>Total</span><strong id="mixto-total">{{ ticket.total | money }}</strong></div>
+            <div class="pos-dato"><span>Suma pagos</span><strong id="mixto-suma">0,00 €</strong></div>
+            <div class="pos-dato"><span>Pendiente</span><strong id="mixto-pendiente">{{ ticket.total | money }}</strong></div>
+          </div>
+        </div>
+
+        <p class="field-error" id="cobro-error" hidden></p>
+
+        <div class="modal-actions">
+          <button type="button" class="button button-quiet" data-cierra="modal-cobro">Cancelar</button>
+          <button type="submit" class="pos-confirmar-cobro">Confirmar cobro</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  {# ====================================================== modal cobros #}
+  <div class="modal-overlay" id="modal-cobros" hidden>
+    <div class="modal modal-cobros" role="dialog" aria-modal="true" aria-labelledby="cobros-titulo">
+      <div class="cobros-head">
+        <h3 id="cobros-titulo" class="modal-titulo">Cobros</h3>
+        <button type="button" class="button button-quiet small" id="btn-cobros-refrescar">Actualizar</button>
+      </div>
+      <p class="modal-texto" style="margin-bottom:0.6rem;">Historial de cobros (todos los días), en orden cronológico. Puedes cambiar método de pago, reenviar/reimprimir ticket o factura y reembolsar.</p>
+      <p class="cobros-estado muted" id="cobros-estado" style="margin:0 0 0.5rem;">Cargando…</p>
+      <div id="cobros-lista" class="cobros-lista"></div>
+      <div class="modal-actions">
+        <button type="button" class="button button-quiet" data-cierra="modal-cobros">Cerrar</button>
+      </div>
+      <script type="application/json" id="cobros-metodos">[
+        {% for m in metodos %}{"id": {{ m.id }}, "nombre": {{ m.nombre|tojson }}, "es_efectivo": {{ 'true' if m.es_efectivo else 'false' }}}{% if not loop.last %},{% endif %}{% endfor %}
+      ]</script>
+    </div>
+  </div>
+
+  {# ============================================ cobro completado ==== #}
+  {% if cobrado %}
+  <div class="modal-overlay" id="panel-cobrado"
+       role="dialog" aria-modal="true" aria-labelledby="cobrado-titulo">
+    <div class="modal">
+      <h3 id="cobrado-titulo" class="modal-titulo">Cobro completado</h3>
+      <p class="modal-texto">
+        Ticket <strong>{{ cobrado.numero }}</strong> · Total
+        <strong>{{ cobrado.total | money }}</strong>
+        {% if cobrado.cambio is not none %} · Cambio <strong>{{ cobrado.cambio | money }}</strong>{% endif %}
+      </p>
+      <div class="modal-actions">
+        <a class="button button-quiet"
+           href="{{ url_for('pos.ticket_imprimir', ticket_id=cobrado.id) }}">Imprimir ticket</a>
+        <a class="button button-quiet"
+           href="{{ url_for('pos.factura_pdf', ticket_id=cobrado.id) }}" target="_blank">Imprimir factura</a>
+        <a class="button" id="btn-volver-venta" href="{{ url_for('pos.venta') }}">Volver a la venta</a>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</section>
+
+<script src="{{ url_for('static', filename='pos.js') }}?v={{ static_v }}"></script>
+{% endblock %}

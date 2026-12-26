@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}Roles · LIBRE-ERP{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Admin</span>
+      <h1>Roles y permisos</h1>
+      <p class="subtitle">Cada rol define permisos de lectura y escritura por módulo.</p>
+    </div>
+    <div class="head-actions">
+      <a class="btn-ghost" href="{{ url_for('usuarios.lista') }}">Usuarios</a>
+      <a class="btn-ghost" href="{{ url_for('main.index') }}">Inicio</a>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <p class="toolbar-note">Escritura implica lectura. Los roles admin tienen acceso total.</p>
+    <a class="button" href="{{ url_for('usuarios.rol_nuevo') }}">+ Nuevo rol</a>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Rol</th><th>Tipo</th><th>Usuarios</th><th class="col-acciones">Acciones</th></tr></thead>
+      <tbody>
+        {% for r in roles %}
+        <tr>
+          <td><strong>{{ r.nombre }}</strong>{% if r.descripcion %}<div class="muted">{{ r.descripcion }}</div>{% endif %}</td>
+          <td><span class="chip {{ 'chip-on' if r.es_admin else 'chip-neutral' }}">{{ 'Administrador' if r.es_admin else 'Estándar' }}</span></td>
+          <td>{{ r.usuarios|length }}</td>
+          <td class="col-acciones">
+            <a class="link" href="{{ url_for('usuarios.rol_editar', rol_id=r.id) }}">Editar</a>
+            <form method="post" action="{{ url_for('usuarios.rol_eliminar', rol_id=r.id) }}" data-confirm="¿Eliminar el rol «{{ r.nombre }}»? Los usuarios con este rol quedarán sin rol.">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="link link-danger">Eliminar</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

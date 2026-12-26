@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar' if usuario else 'Nuevo' }} usuario · LIBRE-ERP{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Admin</span>
+      <h1>{{ 'Editar usuario' if usuario else 'Nuevo usuario' }}</h1>
+      <p class="subtitle">Define credenciales, rol y estado.</p>
+    </div>
+    <div class="head-actions"><a class="btn-ghost" href="{{ url_for('usuarios.lista') }}">Volver</a></div>
+  </div>
+
+  {% if errores %}<div class="flash flash-error" role="alert">Revisa los campos marcados.</div>{% endif %}
+
+  <form method="post" class="form-grid">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <label class="field {% if errores.get('username') %}field-error{% endif %}">
+      <span>Usuario *</span>
+      <input name="username" value="{{ datos.get('username','') }}" required autocomplete="off">
+      {% if errores.get('username') %}<small class="error-msg">{{ errores.username }}</small>{% endif %}
+    </label>
+
+    <label class="field {% if errores.get('rol_id') %}field-error{% endif %}">
+      <span>Rol</span>
+      <select name="rol_id">
+        <option value="">— Sin rol —</option>
+        {% for r in roles %}
+        <option value="{{ r.id }}" {{ 'selected' if datos.get('rol_id')|string == r.id|string }}>{{ r.nombre }}{% if r.es_admin %} (admin){% endif %}</option>
+        {% endfor %}
+      </select>
+      {% if errores.get('rol_id') %}<small class="error-msg">{{ errores.rol_id }}</small>{% endif %}
+    </label>
+
+    <label class="field {% if errores.get('password') %}field-error{% endif %}">
+      <span>{{ 'Nueva contraseña (dejar vacío para no cambiar)' if usuario else 'Contraseña *' }}</span>
+      <input type="password" name="password" autocomplete="new-password" {{ '' if usuario else 'required' }}>
+      {% if errores.get('password') %}<small class="error-msg">{{ errores.password }}</small>{% endif %}
+    </label>
+
+    <label class="field {% if errores.get('password2') %}field-error{% endif %}">
+      <span>Repetir contraseña</span>
+      <input type="password" name="password2" autocomplete="new-password">
+      {% if errores.get('password2') %}<small class="error-msg">{{ errores.password2 }}</small>{% endif %}
+    </label>
+
+    <label class="field check-field">
+      <input type="checkbox" name="is_active" value="1" {{ 'checked' if datos.get('is_active', True) }}>
+      <span>Usuario activo</span>
+    </label>
+
+    <div class="form-actions">
+      <a class="btn-ghost" href="{{ url_for('usuarios.lista') }}">Cancelar</a>
+      <button type="submit" class="button">Guardar</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

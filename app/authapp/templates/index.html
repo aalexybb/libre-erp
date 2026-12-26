@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}Inicio · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <h1>Hola, {{ user.username }}</h1>
+      <p class="subtitle">Elige una aplicación para empezar.</p>
+    </div>
+    <form method="post" action="{{ url_for('main.logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="secondary small">Cerrar sesión</button>
+    </form>
+  </div>
+
+  <div class="apps">
+    {% for app in apps %}
+    <a class="app-tile" {% if app.url %}href="{{ app.url }}"{% else %}href="#" data-name="{{ app.name }}"{% endif %}>
+      <span class="app-icon" style="--tile: {{ app.color }}">{{ app.icon }}</span>
+      <span class="app-name">{{ app.name }}</span>
+      <span class="app-desc">{{ app.desc }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+<div id="toast" class="toast" hidden></div>
+<script>
+  document.querySelectorAll('.app-tile[data-name]').forEach(function (tile) {
+    tile.addEventListener('click', function (event) {
+      event.preventDefault();
+      var toast = document.getElementById('toast');
+      toast.textContent = tile.dataset.name + ' · módulo en desarrollo';
+      toast.hidden = false;
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(function () { toast.hidden = true; }, 2200);
+    });
+  });
+</script>
+{% endblock %}

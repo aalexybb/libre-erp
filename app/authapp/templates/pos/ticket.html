@@ -1,0 +1,152 @@
+{% extends "pos/base_pos.html" %}
+{% block title %}Ticket {{ ticket.numero }} · POS{% endblock %}
+
+{% block pos_content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">
+        {% if ticket.estado == 'cobrado' %}Cobrado
+        {% elif ticket.estado == 'anulado' %}Anulado
+        {% else %}En curso{% endif %}
+      </span>
+      {% if ticket.rectifica_ticket_id or (ticket.tipo == 'devolucion' and ticket.ticket_original_id) %}
+      <span class="badge" style="background:#fee2e2;color:#991b1b;">Rectificativa</span>
+      {% elif ticket.tipo == 'devolucion' %}
+      <span class="badge" style="background:#fee2e2;color:#991b1b;">Devolución</span>
+      {% endif %}
+      <h1>Ticket {{ ticket.numero }}</h1>
+      <p class="subtitle">
+        {% if ticket.cobrado_at %}{{ ticket.cobrado_at | fecha_hora }}{% else %}{{ ticket.created_at | fecha_hora }}{% endif %}
+        · Caja #{{ ticket.caja_id }} · {{ ticket.cajero.nombre }}
+        {% if ticket.cliente %} · Cliente: <strong>{{ ticket.cliente.nombre }}</strong>{% endif %}
+        {% if ticket.rectifica_ticket_id or ticket.ticket_original_id %}
+          {% set ref_id = ticket.rectifica_ticket_id or ticket.ticket_original_id %}
+          · {{ 'Rectifica a' if (ticket.rectifica_ticket_id or ticket.tipo == 'devolucion') else 'Relacionado con' }}
+          <a href="{{ url_for('pos.ticket', ticket_id=ref_id) }}">#{{ '%05d'|format(ref_id) }}</a>
+        {% endif %}
+      </p>
+    </div>
+    <a class="btn-ghost" href="{{ url_for('pos.entrada') }}">Volver</a>
+  </div>
+
+  {% if ticket.estado == 'anulado' %}
+  <div class="flash flash-error">
+    Ticket anulado
+    {% if ticket.anulado_at %}el {{ ticket.anulado_at | fecha_hora }}{% endif %}
+    {% if ticket.motivo_anulacion %} — Motivo: {{ ticket.motivo_anulacion }}{% endif %}
+  </div>
+  {% endif %}
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Producto</th>
+          <th class="col-num">Cant.</th>
+          <th class="col-num">Precio</th>
+          <th class="col-num">Dto.</th>
+          <th class="col-num">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for linea in ticket.lineas %}
+        <tr>
+          <td>
+            <strong>{{ linea.descripcion }}</strong>
+            {% if linea.variante_texto %}<br><small class="muted">{{ linea.variante_texto }}</small>{% endif %}
+            {% if linea.serie_id and linea.serie %}<br><small class="muted">NS: {{ linea.serie.numero_serie }}</small>{% endif %}
+            <br><small class="muted">{{ linea.impuesto_pct | pct }} inc.</small>
+          </td>
+          <td class="col-num">{{ linea.cantidad | cantidad }}</td>
+          <td class="col-num">{{ linea.precio_unitario | money }}</td>
+          <td class="col-num">{{ linea.descuento_pct | pct }}</td>
+          <td class="col-num"><strong>{{ linea.total | money }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr><td colspan="4">Subtotal</td><td class="col-num">{{ ticket.subtotal | money }}</td></tr>
+        <tr><td colspan="4">Descuentos</td><td class="col-num">−{{ ticket.descuento_total | money }}</td></tr>
+        <tr><td colspan="4">IVA incluido</td><td class="col-num">{{ ticket.impuesto_total | money }}</td></tr>
+        <tr class="fila-total"><td colspan="4"><strong>Total</strong></td>
+          <td class="col-num"><strong>{{ ticket.total | money }}</strong></td></tr>
+      </tfoot>
+    </table>
+  </div>
+
+  {% if ticket.estado == 'cobrado' %}
+  <div class="pos-resumen">
+    <div class="pos-dato"><span>Método</span><strong>{{ ticket.metodo_pago.nombre if ticket.metodo_pago else '—' }}</strong></div>
+    {% if ticket.entregado is not none %}
+    <div class="pos-dato"><span>Entregado</span><strong>{{ ticket.entregado | money }}</strong></div>
+    <div class="pos-dato"><span>Cambio</span><strong>{{ ticket.cambio | money }}</strong></div>
+    {% endif %}
+  </div>
+
+    <div style="margin-top:.8rem; display:flex; gap:.5rem; flex-wrap:wrap;">
+      {% set es_rect = ticket.rectifica_ticket_id or (ticket.tipo == 'devolucion' and ticket.ticket_original_id) %}
+      <a class="button button-quiet" href="{{ url_for('pos.factura_imprimir', ticket_id=ticket.id) }}">
+        {{ 'Ver factura rectificativa' if es_rect else 'Ver factura' }}
+      </a>
+      {% if ticket.tipo != 'devolucion' %}
+      <details>
+        <summary class="button button-quiet" style="cursor:pointer; list-style:none;">Crear factura rectificativa</summary>
+        <form method="post" action="{{ url_for('pos.ticket_rectificativa', ticket_id=ticket.id) }}" class="form" style="margin-top:.5rem; padding:.8rem; border:1px solid #e2e8f0; border-radius:10px;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="field-row">
+            <div class="field"><label>Tipo</label>
+              <select name="tipo_rectificativa"><option value="I">I - Por diferencias</option><option value="S">S - Por sustitución</option></select>
+            </div>
+            <div class="field"><label>Causa</label><input name="causa_rectificativa" maxlength="120" placeholder="Ej.: Devolución, error en factura..."></div>
+          </div>
+          <div class="field"><label>Motivo</label><input name="motivo" maxlength="255" value="Rectificación de factura"></div>
+          <button type="submit">Crear rectificativa</button>
+        </form>
+      </details>
+      <a class="button button-quiet" href="{{ url_for('pos.rectificativa_parcial', ticket_id=ticket.id) }}">Rectificativa parcial</a>
+      <form method="post" action="{{ url_for('pos.ticket_devolucion', ticket_id=ticket.id) }}"
+            data-confirm="¿Crear una devolución/abono a partir de {{ ticket.numero }}? Se abrirá en POS para revisar y reembolsar.">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="button button-quiet">Crear devolución / abono</button>
+      </form>
+      {% endif %}
+    </div>
+
+    {% if rectificativas %}
+    <div style="margin-top:.8rem;">
+      <strong>Facturas rectificativas</strong>
+      <ul style="margin:.3rem 0 0; padding-left:1.2rem;">
+        {% for r in rectificativas %}
+        <li>
+          <a href="{{ url_for('pos.ticket', ticket_id=r.id) }}">{{ r.numero }}</a>
+          · {{ r.total|money }}
+          · <a href="{{ url_for('pos.factura_imprimir', ticket_id=r.id) }}">Ver factura rectificativa</a>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if cajero and cajero.puede_anular %}
+    <details class="pos-anular">
+      <summary>Anular este ticket</summary>
+      <form method="post" action="{{ url_for('pos.ticket_anular', ticket_id=ticket.id) }}"
+            class="form"
+            data-confirm="¿Anular el ticket {{ ticket.numero }}? Se devolverá el stock y quedará registrado.">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="field">
+          <label for="motivo">Motivo (opcional)</label>
+          <input id="motivo" name="motivo" maxlength="255" placeholder="Ej.: devolución del cliente">
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="button button-danger">Anular ticket</button>
+        </div>
+      </form>
+    </details>
+    {% elif cajero %}
+    <p class="field-hint">Tu cajero no tiene permiso para anular tickets.</p>
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

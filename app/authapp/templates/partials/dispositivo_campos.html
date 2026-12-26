@@ -1,0 +1,293 @@
+{# Campos del dispositivo de una reparación (marca primero, luego modelo).
+   Espera: disp_nombre, disp_marca, disp_imei, disp_color, disp_falla,
+            disp_estado_estetico, errores y, opcionalmente, disp_columnas (2 por defecto). #}
+{% set columnas = disp_columnas|default(2) %}
+{% set marca_sel, marca_otro = opcion_campo(disp_marca, marcas_movil + marcas_portatil) %}
+{% set color_sel, color_otro = opcion_campo(disp_color, colores_disp) %}
+
+<div class="field-grid{{ ' field-grid-3' if columnas == 3 else '' }}">
+  <div class="field">
+    <label for="disp_marca">Marca</label>
+    <select id="disp_marca" name="disp_marca" data-otro="disp_marca_otro">
+      <option value="">Elige marca…</option>
+      <optgroup label="Móviles">
+        {% for marca in marcas_movil %}
+        <option value="{{ marca }}"{{ ' selected' if marca_sel == marca }}>{{ marca }}</option>
+        {% endfor %}
+      </optgroup>
+      <optgroup label="Portátiles">
+        {% for marca in marcas_portatil %}
+        <option value="{{ marca }}"{{ ' selected' if marca_sel == marca }}>{{ marca }}</option>
+        {% endfor %}
+      </optgroup>
+      <option value="{{ otro_valor }}"{{ ' selected' if marca_sel == otro_valor }}>Otra…</option>
+    </select>
+    <input id="disp_marca_otro" name="disp_marca_otro" type="text" maxlength="80"
+           value="{{ marca_otro }}" placeholder="Escribe la marca" autocomplete="off"
+           data-otro-input{{ ' hidden' if marca_sel != otro_valor }}>
+  </div>
+  <div class="field field-aviso" id="disp_modelo_wrap">
+    <label for="disp_nombre" id="disp_nombre_label">Modelo / nombre *</label>
+    <select id="disp_modelo_sel" autocomplete="off" hidden>
+      <option value="">Elige modelo…</option>
+    </select>
+    <input id="disp_nombre" name="disp_nombre" type="text" value="{{ disp_nombre }}"
+           maxlength="120" autocomplete="off" placeholder="Ej.: iPhone 13"
+           class="{{ 'invalid' if errores.disp_nombre }}">
+    <span class="field-error campo-aviso" id="disp_nombre_aviso" role="alert"{% if not errores.disp_nombre %} hidden{% endif %}>{{ errores.disp_nombre or '' }}</span>
+  </div>
+  <div class="field field-aviso">
+    <label for="disp_imei">IMEI / Nº de serie</label>
+    <input id="disp_imei" name="disp_imei" type="text" value="{{ disp_imei }}"
+           maxlength="40" autocomplete="off" class="{{ 'invalid' if errores.disp_imei }}">
+    <span class="field-error campo-aviso" id="disp_imei_aviso" role="alert"
+          {% if not errores.disp_imei %}hidden{% endif %}>{{ errores.disp_imei or '' }}</span>
+  </div>
+  <div class="field">
+    <label for="disp_color">Color</label>
+    <select id="disp_color" name="disp_color" data-otro="disp_color_otro">
+      <option value="">Elige color…</option>
+      {% for color in colores_disp %}
+      <option value="{{ color }}"{{ ' selected' if color_sel == color }}>{{ color }}</option>
+      {% endfor %}
+      <option value="{{ otro_valor }}"{{ ' selected' if color_sel == otro_valor }}>Otro…</option>
+    </select>
+    <input id="disp_color_otro" name="disp_color_otro" type="text" maxlength="40"
+           value="{{ color_otro }}" placeholder="Escribe el color" autocomplete="off"
+           data-otro-input{{ ' hidden' if color_sel != otro_valor }}>
+  </div>
+  <div class="field{{ ' field-ancho' if columnas != 3 }}">
+    <label for="disp_falla_agregar">Falla</label>
+    {# Selección múltiple: se guardan en el oculto separadas por comas. #}
+    <input type="hidden" id="disp_falla" name="disp_falla" value="{{ disp_falla }}" data-autosave="1">
+    <div class="falla-chips" id="disp_falla_chips"></div>
+    <select id="disp_falla_agregar">
+      <option value="">Añadir falla…</option>
+      {% for falla in fallas_disp %}
+      <option value="{{ falla }}">{{ falla }}</option>
+      {% endfor %}
+      <option value="{{ otro_valor }}">Otra…</option>
+    </select>
+    <input id="disp_falla_otro" type="text" maxlength="120"
+           placeholder="Describe la falla y pulsa Enter" autocomplete="off" hidden>
+  </div>
+  <div class="field{{ ' field-ancho' if columnas != 3 }}">
+    <label for="disp_estado_estetico">Estado estético</label>
+    <textarea id="disp_estado_estetico" name="disp_estado_estetico" rows="2"
+              placeholder="Golpes, arañazos, pantalla rota, etc.">{{ disp_estado_estetico }}</textarea>
+  </div>
+</div>
+
+<script>
+(function () {
+  document.querySelectorAll('select[data-otro]').forEach(function (select) {
+    var input = document.getElementById(select.dataset.otro);
+    if (!input) return;
+    function actualizar(foco) {
+      var esOtro = select.value === '{{ otro_valor }}';
+      input.hidden = !esOtro;
+      if (!esOtro) {
+        input.value = '';
+      } else if (foco) {
+        input.focus();
+      }
+    }
+    select.addEventListener('change', function () { actualizar(true); });
+    actualizar(false);
+  });
+})();
+</script>
+
+<script>
+(function () {
+  // Falla múltiple: se eligen varias y se guardan separadas por comas en el
+  // campo oculto disp_falla (el servidor lo guarda tal cual).
+  var hidden = document.getElementById('disp_falla');
+  var chips = document.getElementById('disp_falla_chips');
+  var agregar = document.getElementById('disp_falla_agregar');
+  var otro = document.getElementById('disp_falla_otro');
+  if (!hidden || !chips || !agregar) return;
+  var OTRO = '{{ otro_valor }}';
+
+  function valores() {
+    return (hidden.value || '').split(',')
+      .map(function (v) { return v.trim(); })
+      .filter(function (v) { return v; });
+  }
+  function pintar(lista) {
+    chips.innerHTML = '';
+    lista.forEach(function (valor) {
+      var chip = document.createElement('span');
+      chip.className = 'falla-chip';
+      chip.appendChild(document.createTextNode(valor));
+      var quitar = document.createElement('button');
+      quitar.type = 'button';
+      quitar.setAttribute('aria-label', 'Quitar ' + valor);
+      quitar.textContent = '×';
+      quitar.addEventListener('click', function () {
+        guardar(valores().filter(function (v) { return v !== valor; }));
+      });
+      chip.appendChild(quitar);
+      chips.appendChild(chip);
+    });
+  }
+  function guardar(lista) {
+    hidden.value = lista.join(', ');
+    pintar(lista);
+    // Aviso para que la ficha autoguarde el cambio.
+    hidden.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function anadir(valor) {
+    valor = (valor || '').trim();
+    if (!valor) return;
+    var lista = valores();
+    if (lista.indexOf(valor) === -1) lista.push(valor);
+    guardar(lista);
+  }
+
+  agregar.addEventListener('change', function () {
+    if (agregar.value === OTRO) {
+      if (otro) { otro.hidden = false; otro.value = ''; otro.focus(); }
+    } else {
+      anadir(agregar.value);
+    }
+    agregar.value = '';
+  });
+
+  if (otro) {
+    otro.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        anadir(otro.value);
+        otro.value = '';
+        otro.hidden = true;
+      }
+    });
+    otro.addEventListener('blur', function () {
+      if (otro.value.trim()) anadir(otro.value);
+      otro.value = '';
+      otro.hidden = true;
+    });
+  }
+
+  pintar(valores());
+})();
+</script>
+
+
+<script>
+(function () {
+  var marca = document.getElementById('disp_marca');
+  var modeloSel = document.getElementById('disp_modelo_sel');
+  var modeloInput = document.getElementById('disp_nombre');
+  if (!marca || !modeloSel || !modeloInput) return;
+  var OTRO = '{{ otro_valor }}';
+  var cargados = {}; // marca -> [modelos]
+  var valorInicial = (modeloInput.value || '').trim();
+  var marcaInicial = (marca.value || '').trim();
+
+  function normalizarMarca(v) { return (v || '').trim().toLowerCase(); }
+  function esApple() { return normalizarMarca(marca.value) === 'apple'; }
+
+  function poblarSelect(modelos, seleccionado) {
+    var sel = (seleccionado || '').trim();
+    modeloSel.innerHTML = '';
+    var opt0 = document.createElement('option');
+    opt0.value = '';
+    opt0.textContent = 'Elige modelo…';
+    modeloSel.appendChild(opt0);
+    modelos.forEach(function (m) {
+      var o = document.createElement('option');
+      o.value = m;
+      o.textContent = m;
+      if (sel && m.toLowerCase() === sel.toLowerCase()) o.selected = true;
+      modeloSel.appendChild(o);
+    });
+    var otro = document.createElement('option');
+    otro.value = OTRO;
+    otro.textContent = 'Otro…';
+    if (sel && !modelos.some(function (m) { return m.toLowerCase() === sel.toLowerCase(); })) {
+      otro.selected = true;
+    }
+    modeloSel.appendChild(otro);
+  }
+
+  function aplicarApple(modelos) {
+    var actual = (modeloInput.value || '').trim();
+    poblarSelect(modelos, actual);
+    modeloSel.hidden = false;
+    var esOtro = modeloSel.value === OTRO;
+    modeloInput.hidden = !esOtro;
+    modeloInput.placeholder = esOtro ? 'Escribe el modelo' : 'Ej.: iPhone 13';
+    if (!esOtro) {
+      // sincroniza input con selección
+      if (modeloSel.value && modeloSel.value !== OTRO) {
+        modeloInput.value = modeloSel.value;
+      }
+    }
+  }
+
+  function cargarModelos(cb) {
+    var clave = 'Apple';
+    if (cargados[clave]) { cb(cargados[clave]); return; }
+    fetch('{{ url_for("reparaciones.api_catalogo_modelos") }}?marca=Apple', { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        var modelos = (d && d.ok && Array.isArray(d.models)) ? d.models : [];
+        cargados[clave] = modelos;
+        cb(modelos);
+      })
+      .catch(function () { cb(cargados[clave] || []); });
+  }
+
+  function actualizar() {
+    if (esApple()) {
+      cargarModelos(function (modelos) {
+        if (!esApple()) return; // pudo cambiar mientras cargaba
+        if (modelos.length > 0) {
+          aplicarApple(modelos);
+        } else {
+          // Sin catálogo disponible: fallback a input normal
+          modeloSel.hidden = true;
+          modeloInput.hidden = false;
+          modeloInput.placeholder = 'Ej.: iPhone 13';
+        }
+      });
+    } else {
+      modeloSel.hidden = true;
+      modeloInput.hidden = false;
+      modeloInput.placeholder = 'Ej.: iPhone 13';
+    }
+  }
+
+  modeloSel.addEventListener('change', function () {
+    if (modeloSel.value === OTRO) {
+      // conservar valor actual si ya era personalizado, si no limpiar
+      var conocido = Array.prototype.some.call(modeloSel.options, function (o) {
+        return o.value !== '' && o.value !== OTRO && o.value.toLowerCase() === (modeloInput.value || '').trim().toLowerCase();
+      });
+      if (conocido) modeloInput.value = '';
+      modeloInput.hidden = false;
+      modeloInput.placeholder = 'Escribe el modelo';
+      modeloInput.focus();
+    } else {
+      modeloInput.value = modeloSel.value;
+      modeloInput.hidden = true;
+    }
+  });
+
+  marca.addEventListener('change', function () {
+    // Al cambiar marca, si salimos de Apple mostramos input; si entramos, cargamos
+    if (!esApple()) {
+      modeloSel.hidden = true;
+      modeloInput.hidden = false;
+      // no borramos el modelo por si el usuario vuelve
+    } else {
+      actualizar();
+    }
+  });
+
+  // Estado inicial
+  actualizar();
+})();
+</script>

@@ -1,0 +1,355 @@
+{% extends "base.html" %}
+{% block container_class %}container-repair{% endblock %}
+{% block title %}Reparaciones · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Reparaciones</span>
+      <h1>Reparaciones</h1>
+      <p class="subtitle">Partes de taller: dispositivos, estado y seguimiento.</p>
+    </div>
+    <a class="btn-ghost" href="{{ url_for('main.index') }}">Inicio</a>
+  </div>
+
+  {% if session.get('agente_nombre') %}
+  <div class="agente-actual muted">
+    <span>Agente: <strong>{{ session.get('agente_nombre') }}</strong></span>
+    <form method="post" action="{{ url_for('reparaciones.agente_salir') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="link">Cambiar agente</button>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="rep-resumen">
+    <span class="muted">Pendientes:</span>
+    <a class="chip estado-confirmado" href="{{ url_estado_confirmado }}"
+       title="Ver solo las confirmadas">{{ n_confirmadas }} confirmada{{ 's' if n_confirmadas != 1 }}</a>
+    <a class="chip estado-en_reparacion" href="{{ url_estado_en_reparacion }}"
+       title="Ver solo las que están en reparación">{{ n_en_reparacion }} en reparación</a>
+  </div>
+
+  <div class="toolbar">
+    <form method="get" action="{{ url_for('reparaciones.lista') }}" class="smart-search" id="smart-search" autocomplete="off">
+      <input type="hidden" name="af_match" value="{{ af_match }}">
+      <input type="hidden" name="af_filters" value="{{ af_rules }}">
+      {% for c in criterios_activos %}
+        <input type="hidden" name="{{ c.campo }}" value="{{ c.valor }}">
+      {% endfor %}
+
+      <div class="smart-field">
+        <div class="smart-input">
+          <span class="smart-lupa" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="20" y1="20" x2="16.4" y2="16.4"></line>
+            </svg>
+          </span>
+          <input type="text" id="smart-q" autocomplete="off" spellcheck="false"
+                 aria-label="Buscar reparaciones"
+                 placeholder="Buscar cliente, nº de reparación, teléfono o IMEI…">
+          <button type="button" class="smart-caret" id="smart-caret" tabindex="-1"
+                  aria-label="Opciones de búsqueda">&#9662;</button>
+        </div>
+
+        <ul class="smart-menu" id="smart-menu" hidden>
+          <li class="smart-op" data-campo="cliente">
+            <span class="smart-ind">&#9656;</span>
+            <span class="smart-label">Buscar Cliente para:</span> <b class="smart-txt"></b>
+          </li>
+          <li class="smart-op" data-campo="nrep">
+            <span class="smart-ind">&#9656;</span>
+            <span class="smart-label">Buscar Nº reparación para:</span> <b class="smart-txt"></b>
+          </li>
+          <li class="smart-op" data-campo="telefono">
+            <span class="smart-ind">&#9656;</span>
+            <span class="smart-label">Buscar Teléfono para:</span> <b class="smart-txt"></b>
+          </li>
+          <li class="smart-op" data-campo="imei">
+            <span class="smart-ind">&#9656;</span>
+            <span class="smart-label">Buscar IMEI para:</span> <b class="smart-txt"></b>
+          </li>
+          <li class="smart-op smart-op-custom" data-custom="1">
+            <span class="smart-ind">&#9656;</span>
+            <span class="smart-label">Filtro personalizado...</span>
+          </li>
+        </ul>
+      </div>
+
+      {% if criterios_activos or af_rules_count %}
+      <div class="smart-chips">
+        {% for c in criterios_activos %}
+        <span class="smart-chip">
+          <span class="smart-chip-txt">{{ c.etiqueta }}: {{ c.valor }}</span>
+          <a class="smart-chip-x" href="{{ c.quitar }}"
+             title="Quitar este filtro"
+             aria-label="Quitar {{ c.etiqueta }}: {{ c.valor }}">&times;</a>
+        </span>
+        {% endfor %}
+        {% if af_rules_count %}
+        <span class="smart-chip">
+          <span class="smart-chip-txt">Filtros avanzados ({{ af_rules_count }})</span>
+          <a class="smart-chip-x" href="{{ quitar_af }}"
+             title="Quitar los filtros avanzados"
+             aria-label="Quitar los filtros avanzados">&times;</a>
+        </span>
+        {% endif %}
+        <a class="link smart-limpiar" href="{{ url_for('reparaciones.lista') }}">Limpiar todo</a>
+      </div>
+      {% endif %}
+    </form>
+
+    <a class="button" href="{{ url_for('reparaciones.nueva') }}">+ Nueva reparación</a>
+  </div>
+
+  {% if reparaciones %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Nº</th>
+          <th>Cliente</th>
+          <th>Dispositivo</th>
+          <th>Estado</th>
+          <th>Precio</th>
+          <th>Fecha</th>
+          <th class="col-acciones">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in reparaciones %}
+        <tr data-href="{{ url_for('reparaciones.ficha', reparacion_id=r.id, volver=volver_url) }}">
+          <td><strong>{{ r.numero }}</strong></td>
+          <td>{{ r.cliente.nombre if r.cliente else '—' }}</td>
+          <td>
+            {% if r.dispositivo %}
+              <strong>{{ r.dispositivo.nombre }}</strong>
+              <span class="muted">
+                {{ [r.dispositivo.marca, r.dispositivo.imei]|select|join(' · ') or '—' }}
+              </span>
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            <span class="chip estado-{{ r.estado }}">{{ estado_etiquetas.get(r.estado, r.estado) }}</span>
+            {% if r.garantia_hasta and r.garantia_hasta >= hoy %}
+            <span class="chip chip-garantia" title="En garantía hasta {{ r.garantia_hasta.strftime('%d/%m/%Y') }}">Garantía</span>
+            {% endif %}
+          </td>
+          <td>{{ r.precio | money if r.precio is not none else 'Pendiente' }}</td>
+          <td>{{ r.created_at.strftime('%d/%m/%Y') if r.created_at else '—' }}</td>
+          <td class="col-acciones">
+            <span style="display:inline-flex; gap:0.7rem; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+              <a class="link" href="{{ url_for('reparaciones.ficha', reparacion_id=r.id, volver=volver_url) }}">Ver ficha</a>
+              <form method="post" action="{{ url_for('reparaciones.eliminar', reparacion_id=r.id) }}"
+                    data-confirm="¿Eliminar la reparación {{ r.numero }}? Se borrarán también su dispositivo y sus comunicaciones. Esta acción no se puede deshacer.">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="volver" value="{{ volver_url }}">
+                <button type="submit" class="link link-danger">Eliminar</button>
+              </form>
+            </span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="table-pie">
+    <p class="table-foot">
+      Mostrando {{ reparaciones|length }} de {{ total_reparaciones }} {{ 'reparación' if total_reparaciones == 1 else 'reparaciones' }}
+      {% if total_paginas > 1 %}· Página {{ pagina }} de {{ total_paginas }}{% endif %}
+    </p>
+    {% if total_paginas > 1 %}
+    <div class="paginacion">
+      {% if url_pagina_anterior %}<a class="button button-quiet" href="{{ url_pagina_anterior }}">← Anterior</a>{% endif %}
+      {% if url_pagina_siguiente %}<a class="button button-quiet" href="{{ url_pagina_siguiente }}">Siguiente →</a>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="empty">
+    <p>{{ 'No hay reparaciones que coincidan con la búsqueda o los filtros.' if (q or criterios_activos or af_rules_count) else 'Todavía no hay reparaciones.' }}</p>
+    <a class="button" href="{{ url_for('reparaciones.nueva') }}">Crear la primera</a>
+  </div>
+  {% endif %}
+
+{# Ventana de filtro personalizado (se abre desde el buscador) #}
+<div class="modal-overlay" id="smart-modal" hidden>
+  <div class="modal modal-ancha" role="dialog" aria-modal="true" aria-labelledby="smart-modal-titulo">
+    <h3 class="modal-titulo" id="smart-modal-titulo">Filtro personalizado</h3>
+    <form method="get" action="{{ url_for('reparaciones.lista') }}" id="smart-filtros">
+      <input type="hidden" name="q" value="{{ q }}">
+      {% for c in criterios_activos %}
+        <input type="hidden" name="{{ c.campo }}" value="{{ c.valor }}">
+      {% endfor %}
+      <div class="af-builder"
+           data-af-config="{{ af_config_json }}"
+           data-af-rules="{{ af_rules }}"
+           data-af-match="{{ af_match }}">
+        <input type="hidden" name="af_match" value="{{ af_match }}">
+        <input type="hidden" name="af_filters" value="{{ af_rules }}">
+        <div class="af-controls">
+          <label for="af-match-rep">Coincidir</label>
+          <select id="af-match-rep" class="af-match">
+            <option value="all">Todos los filtros (Y)</option>
+            <option value="any">Cualquier filtro (O)</option>
+          </select>
+          <button type="button" class="button button-quiet small af-add">+ Añadir filtro</button>
+        </div>
+        <div class="af-rows"></div>
+        <p class="af-hint">Ejemplos: Estado no es igual a “Entregado”, Técnico contiene “X”, Fecha de creación menor que…, Falla/Descripción contiene “pantalla”, etc.</p>
+      </div>
+      <div class="modal-actions">
+        {% if af_rules_count %}<a class="link" href="{{ quitar_af }}">Limpiar filtros</a>{% endif %}
+        <button type="button" class="button button-quiet" id="smart-modal-cerrar">Cancelar</button>
+        <button type="submit" class="button">Aplicar filtros</button>
+      </div>
+    </form>
+  </div>
+</div>
+</section>
+
+<script>
+(function () {
+  var form = document.getElementById('smart-search');
+  if (!form) return;
+
+  var input = document.getElementById('smart-q');
+  var menu = document.getElementById('smart-menu');
+  var caret = document.getElementById('smart-caret');
+  var ops = Array.prototype.slice.call(menu.querySelectorAll('.smart-op'));
+  var textos = Array.prototype.slice.call(menu.querySelectorAll('.smart-txt'));
+  var activo = 0;
+
+  function texto() { return (input.value || '').trim(); }
+
+  function pintarTexto() {
+    var t = texto();
+    for (var i = 0; i < textos.length; i++) textos[i].textContent = t || '…';
+  }
+
+  function marcar() {
+    for (var i = 0; i < ops.length; i++) ops[i].classList.toggle('is-active', i === activo);
+  }
+
+  function abrir() { pintarTexto(); marcar(); menu.hidden = false; }
+  function cerrar() { menu.hidden = true; }
+
+  var modal = document.getElementById('smart-modal');
+
+  function abrirFiltros() {
+    if (!modal) return;
+    modal.hidden = false;
+    var add = modal.querySelector('.af-add');
+    if (add) add.focus();
+  }
+
+  function cerrarFiltros() {
+    if (modal) modal.hidden = true;
+  }
+
+  if (modal) {
+    var botonCerrar = document.getElementById('smart-modal-cerrar');
+    if (botonCerrar) botonCerrar.addEventListener('click', cerrarFiltros);
+    modal.addEventListener('click', function (ev) {
+      if (ev.target === modal) cerrarFiltros();
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && !modal.hidden) cerrarFiltros();
+    });
+  }
+
+  function aplicar(indice) {
+    var op = ops[indice];
+    if (!op) return;
+
+    if (op.getAttribute('data-custom')) {
+      cerrar();
+      abrirFiltros();
+      return;
+    }
+
+    var t = texto();
+    if (!t) { input.focus(); return; }
+
+    var campo = op.getAttribute('data-campo');
+    var url = new URL(window.location.href);
+    if (url.searchParams.getAll(campo).indexOf(t) === -1) {
+      url.searchParams.append(campo, t);
+    }
+    // La búsqueda nueva es solo por ese campo: fuera la búsqueda rápida antigua.
+    url.searchParams.delete('q');
+    window.location.href = url.toString();
+  }
+
+  // Si el texto parece un IMEI, un teléfono o un nº de reparación, se
+  // preselecciona esa opción (sigue siendo la primera, Cliente, para texto normal).
+  function indiceDeCampo(campo) {
+    for (var i = 0; i < ops.length; i++) {
+      if (ops[i].getAttribute('data-campo') === campo) return i;
+    }
+    return 0;
+  }
+
+  function sugerirCampo(t) {
+    var limpio = t.replace(/[\s.\-]/g, '');
+    if (/^\+?\d{14,16}$/.test(limpio)) return 'imei';
+    if (/^\+?\d{9,13}$/.test(limpio)) return 'telefono';
+    if (/^rep-?\d{1,6}$/i.test(t.trim()) || /^\d{1,5}$/.test(t.trim())) return 'nrep';
+    if (/^\d{6,8}$/.test(limpio)) return 'imei';
+    return 'cliente';
+  }
+
+  input.addEventListener('input', function () { activo = indiceDeCampo(sugerirCampo(texto())); abrir(); });
+  input.addEventListener('focus', function () {
+    if (!texto()) return;
+    activo = indiceDeCampo(sugerirCampo(texto()));
+    abrir();
+  });
+
+  input.addEventListener('keydown', function (ev) {
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      if (menu.hidden) { abrir(); } else { activo = (activo + 1) % ops.length; marcar(); }
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      if (menu.hidden) { abrir(); } else { activo = (activo - 1 + ops.length) % ops.length; marcar(); }
+    } else if (ev.key === 'Enter') {
+      ev.preventDefault();
+      if (menu.hidden) { if (texto()) { activo = 0; abrir(); } } else { aplicar(activo); }
+    } else if (ev.key === 'Escape') {
+      cerrar();
+    }
+  });
+
+  caret.addEventListener('click', function (ev) {
+    ev.preventDefault();
+    if (menu.hidden) { activo = 0; abrir(); } else { cerrar(); }
+    input.focus();
+  });
+
+  ops.forEach(function (op, i) {
+    op.addEventListener('mouseenter', function () { activo = i; marcar(); });
+    op.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+    op.addEventListener('click', function () { aplicar(i); });
+  });
+
+  document.addEventListener('click', function (ev) {
+    if (!form.contains(ev.target)) cerrar();
+  });
+
+  // Filas de la tabla: clic en cualquier parte abre la ficha.
+  Array.prototype.forEach.call(document.querySelectorAll('tr[data-href]'), function (fila) {
+    fila.addEventListener('click', function (ev) {
+      var dentro = ev.target.closest ? ev.target.closest('a, button, input, select, textarea') : null;
+      if (dentro) return;
+      window.location.href = fila.getAttribute('data-href');
+    });
+  });
+})();
+</script>
+
+<script src="{{ url_for('static', filename='filtros_avanzados.js') }}?v={{ static_v }}"></script>
+{% endblock %}

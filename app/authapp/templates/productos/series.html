@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}Unidades de {{ producto.nombre }} · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Productos</span>
+      <h1>Unidades · {{ producto.nombre }}</h1>
+      <p class="subtitle">
+        Número de serie o IMEI de cada unidad, con sus variantes y su estado.
+      </p>
+    </div>
+    <div class="head-actions">
+      <a class="btn-ghost" href="{{ url_for('productos.editar', producto_id=producto.id) }}">Editar producto</a>
+      <a class="btn-ghost" href="{{ url_for('productos.lista') }}">Volver</a>
+    </div>
+  </div>
+
+  {% if error %}
+  <div class="flash flash-error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  <h2 class="section-title">Añadir unidad</h2>
+
+  <form method="post" action="{{ url_for('productos.series_nueva', producto_id=producto.id) }}"
+        class="form form-inline-grid" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="field">
+      <label for="numero_serie">IMEI / número de serie *</label>
+      <input id="numero_serie" name="numero_serie" type="text" required
+             maxlength="64" autocomplete="off" placeholder="356938035643809">
+    </div>
+
+    {% for fila in selects %}
+    <div class="field">
+      <label for="valor_{{ fila.variante.id }}">{{ fila.variante.nombre }} *</label>
+      <select id="valor_{{ fila.variante.id }}" name="valor_{{ fila.variante.id }}" required>
+        <option value="">— Elige —</option>
+        {% for opcion in fila.opciones %}
+        <option value="{{ opcion }}">{{ opcion }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endfor %}
+
+    <div class="field">
+      <label for="estado">Estado</label>
+      <select id="estado" name="estado">
+        {% for e in estados %}
+        <option value="{{ e }}" {{ 'selected' if e == 'disponible' }}>{{ estado_etiquetas[e] }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="field field-btn">
+      <button type="submit">Añadir unidad</button>
+    </div>
+  </form>
+
+  <h2 class="section-title">Unidades dadas de alta</h2>
+
+  {% if unidades %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>IMEI / N.º de serie</th>
+          <th>Variantes</th>
+          <th>Estado</th>
+          <th class="col-acciones">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in unidades %}
+        <tr>
+          <td><strong>{{ u.numero_serie }}</strong></td>
+          <td>{{ u.variantes_texto }}</td>
+          <td>
+            <span class="chip chip-{{ u.estado }}">{{ estado_etiquetas[u.estado] }}</span>
+          </td>
+          <td class="col-acciones">
+            <form method="post"
+                  action="{{ url_for('productos.series_estado', producto_id=producto.id, serie_id=u.id) }}"
+                  class="form-estado">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <select name="estado" onchange="this.form.submit()">
+                {% for e in estados %}
+                <option value="{{ e }}" {{ 'selected' if e == u.estado }}>{{ estado_etiquetas[e] }}</option>
+                {% endfor %}
+              </select>
+            </form>
+            <form method="post"
+                  action="{{ url_for('productos.series_eliminar', producto_id=producto.id, serie_id=u.id) }}"
+                  data-confirm="¿Eliminar la unidad «{{ u.numero_serie }}»?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="link link-danger">Eliminar</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-foot">
+    {{ unidades|length }} unidad{{ 'es' if unidades|length != 1 }} ·
+    {{ producto.stock_serie }} disponible{{ 's' if producto.stock_serie != 1 }}
+  </p>
+  {% else %}
+  <div class="empty">
+    <p>Todavía no hay unidades con número de serie para este producto.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

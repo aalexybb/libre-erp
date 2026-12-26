@@ -1,0 +1,365 @@
+{% extends "base.html" %}
+{% block container_class %}container-reparacion-ficha{% endblock %}
+{% block title %}{{ enc.numero }} · Encargos · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<div class="ficha-layout">
+  <section class="card ficha-card-main">
+    <div class="head" style="margin-bottom:0.5rem;">
+      <div>
+        <span class="badge">Encargos</span>
+        <h1>{{ enc.numero }} <small class="muted">· {{ estado_etiquetas.get(enc.estado, enc.estado) }}</small></h1>
+        <p class="subtitle">
+          {{ tipo_etiqueta }} · Creado: {{ enc.created_at.strftime('%d/%m/%Y %H:%M') if enc.created_at else '—' }}
+        </p>
+      </div>
+    </div>
+
+    <div class="ficha-acciones-linea">
+      {% if enc.estado == 'pendiente' %}
+        {% if enc.tipo == 'dispositivo' %}
+          <form method="post" action="{{ url_for('pedidos.accion', encargo_id=enc.id) }}"
+                data-confirm="¿Marcar {{ enc.numero }} como gestionado? (no se enviará WhatsApp)">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="volver" value="{{ url_for('pedidos.ficha', encargo_id=enc.id) }}">
+            <input type="hidden" name="accion" value="gestionado">
+            <button type="submit" class="small">Gestionado</button>
+          </form>
+        {% elif enc.tipo == 'repuesto' %}
+          <form method="post" action="{{ url_for('pedidos.accion', encargo_id=enc.id) }}"
+                data-confirm="¿Enviar WhatsApp de aviso al cliente y marcar {{ enc.numero }} como avisado?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="volver" value="{{ url_for('pedidos.ficha', encargo_id=enc.id) }}">
+            <input type="hidden" name="accion" value="avisar">
+            <button type="submit" class="small">Avisar (WhatsApp)</button>
+          </form>
+          <form method="post" action="{{ url_for('pedidos.accion', encargo_id=enc.id) }}"
+                data-confirm="¿Marcar {{ enc.numero }} como gestionado sin enviar WhatsApp?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="volver" value="{{ url_for('pedidos.ficha', encargo_id=enc.id) }}">
+            <input type="hidden" name="accion" value="gestionar_sin_avisar">
+            <button type="submit" class="small button-quiet">Gestionar sin avisar</button>
+          </form>
+        {% elif enc.tipo == 'accesorio' %}
+          <form method="post" action="{{ url_for('pedidos.accion', encargo_id=enc.id) }}"
+                data-confirm="¿Enviar WhatsApp (recibido/localizado) y marcar {{ enc.numero }} como recibido?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="volver" value="{{ url_for('pedidos.ficha', encargo_id=enc.id) }}">
+            <input type="hidden" name="accion" value="recibido">
+            <button type="submit" class="small">Recibido</button>
+          </form>
+          <form method="post" action="{{ url_for('pedidos.accion', encargo_id=enc.id) }}"
+                data-confirm="¿Enviar WhatsApp (recibido diferente) y marcar {{ enc.numero }} como recibido diferente?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="volver" value="{{ url_for('pedidos.ficha', encargo_id=enc.id) }}">
+            <input type="hidden" name="accion" value="recibido_diferente">
+            <button type="submit" class="small button-quiet">Recibido diferente</button>
+          </form>
+          <form method="post" action="{{ url_for('pedidos.accion', encargo_id=enc.id) }}"
+                data-confirm="¿Enviar WhatsApp (no encontrado) y marcar {{ enc.numero }} como no encontrado?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="volver" value="{{ url_for('pedidos.ficha', encargo_id=enc.id) }}">
+            <input type="hidden" name="accion" value="no_encontrado">
+            <button type="submit" class="small button-danger-quiet">No encontrado</button>
+          </form>
+        {% endif %}
+        {# También se puede crear la reparación antes de avisar al cliente. #}
+        {% if enc.reparacion_id %}
+          <a class="button small button-quiet" href="{{ url_for('reparaciones.ficha', reparacion_id=enc.reparacion_id) }}">Ver reparación</a>
+        {% else %}
+          <form method="post" action="{{ url_for('pedidos.convertir_reparacion', encargo_id=enc.id) }}"
+                data-confirm="¿Crear una reparación a partir de {{ enc.numero }}?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="small button-quiet">Crear reparación</button>
+          </form>
+        {% endif %}
+      {% elif enc.estado in ('gestionado', 'avisado', 'en_tienda', 'recibido', 'recibido_diferente') %}
+        {% if enc.reparacion_id %}
+          <a class="button small button-quiet" href="{{ url_for('reparaciones.ficha', reparacion_id=enc.reparacion_id) }}">Ver reparación</a>
+        {% else %}
+          <form method="post" action="{{ url_for('pedidos.convertir_reparacion', encargo_id=enc.id) }}"
+                data-confirm="¿Crear una reparación a partir de {{ enc.numero }}?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="small button-quiet">Crear reparación</button>
+          </form>
+        {% endif %}
+      {% elif enc.estado == 'cobrado' %}
+        {% if enc.ticket_id %}<span class="badge">Ticket #{{ '%05d'|format(enc.ticket_id) }}</span>{% endif %}
+        {% if enc.reparacion_id %}
+          <a class="button small button-quiet" href="{{ url_for('reparaciones.ficha', reparacion_id=enc.reparacion_id) }}">Ver reparación</a>
+        {% endif %}
+      {% endif %}
+
+      <span class="ficha-acciones-sep"></span>
+      <a class="button button-quiet" href="{{ url_for('pedidos.tablero', tipo=enc.tipo) }}">Volver</a>
+    </div>
+
+    <div class="reparacion-grid" style="margin-top:1rem;">
+      <div class="reparacion-col">
+        <h3>Cliente</h3>
+        <div class="field">
+          <p style="margin:0.2rem 0 0; font-size:1rem;">
+            <strong>{{ enc.cliente.nombre if enc.cliente else '—' }}</strong>
+          </p>
+          {% if enc.cliente %}
+          <p class="muted" style="margin:0.2rem 0 0;">
+            {{ [enc.cliente.dni, telefono, enc.cliente.correo]|select|join(' · ') }}
+          </p>
+          {% if enc.cliente.direccion %}
+          <p class="muted" style="margin:0.2rem 0 0;">{{ enc.cliente.direccion }}</p>
+          {% endif %}
+          {% endif %}
+        </div>
+
+        <h3>Encargo</h3>
+        <div class="field">
+          {% if enc.tipo == 'dispositivo' %}
+            <p><strong>Interesa:</strong> {{ enc.movil_interes or '—' }}</p>
+            {% if enc.movil_actual %}<p class="muted">Tiene: {{ enc.movil_actual }}</p>{% endif %}
+            {% if enc.presupuesto is not none %}<p class="muted">Presupuesto: {{ enc.presupuesto|money }}</p>{% endif %}
+            {% if enc.fecha_deseada %}<p class="muted">Para: {{ enc.fecha_deseada.strftime('%d/%m/%Y') }}</p>{% endif %}
+            {% if enc.edad_rango %}<p class="muted">Edad: {{ enc.edad_rango }}</p>{% endif %}
+          {% elif enc.tipo == 'repuesto' %}
+            <p><strong>Repuesto:</strong> {{ enc.repuesto_desc or '—' }}</p>
+            {% if enc.movil_repuesto %}<p class="muted">Móvil: {{ enc.movil_repuesto }}</p>{% endif %}
+            {% if enc.precio is not none %}<p class="muted">Precio: {{ enc.precio|money }}</p>{% endif %}
+            {% if enc.urgente %}<span class="chip chip-off">Urgente</span>{% endif %}
+          {% else %}
+            <p><strong>{{ categoria_etiquetas.get(enc.categoria_accesorio, enc.categoria_accesorio or 'Accesorio') }}</strong></p>
+            {% if enc.accesorio_dispositivo %}<p class="muted">Dispositivo: {{ enc.accesorio_dispositivo }}</p>{% endif %}
+          {% endif %}
+        </div>
+
+        <h3>Notas</h3>
+        <div class="field">
+          <p style="white-space:pre-wrap; margin:0.2rem 0 0;">{{ enc.notas or '—' }}</p>
+        </div>
+      </div>
+
+      <div class="reparacion-col">
+        <h3>Seguimiento</h3>
+        <div class="field">
+          <p><strong>Estado:</strong> {{ estado_etiquetas.get(enc.estado, enc.estado) }}</p>
+          <p class="muted">Creado: {{ enc.created_at.strftime('%d/%m/%Y %H:%M') if enc.created_at else '—' }}</p>
+          <p class="muted">Actualizado: {{ enc.updated_at.strftime('%d/%m/%Y %H:%M') if enc.updated_at else '—' }}</p>
+          {% if enc.ticket_id %}
+          <p class="muted">Ticket: #{{ '%05d'|format(enc.ticket_id) }}</p>
+          {% endif %}
+          {% if enc.reparacion_id %}
+          <p class="muted">Reparación: <a href="{{ url_for('reparaciones.ficha', reparacion_id=enc.reparacion_id) }}">ver ficha</a></p>
+          {% endif %}
+        </div>
+
+        <h3>Teléfono de contacto</h3>
+        <div class="field">
+          {% if telefono %}
+            <p style="margin:0.2rem 0 0;"><strong>{{ telefono }}</strong></p>
+            {% if telefono_norm %}<p class="muted" style="margin:0.2rem 0 0;">WhatsApp: +{{ telefono_norm }}</p>{% endif %}
+          {% else %}
+            <p class="muted" style="margin:0.2rem 0 0;">Sin teléfono. Añade uno al cliente o al encargo para poder chatear.</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="card ficha-card-chatter wa-card" id="wa-card"
+         data-chat-url="{{ url_for('pedidos.chat', encargo_id=enc.id) }}"
+         data-enviar-url="{{ url_for('pedidos.enviar_chat', encargo_id=enc.id) }}"
+         data-csrf="{{ csrf_token }}">
+    <div class="chatter-head">
+      <h2>WhatsApp</h2>
+      <p class="muted">
+        {% if telefono %}{{ telefono }} · {{ enc.cliente.nombre if enc.cliente else '' }}{% else %}Sin teléfono{% endif %}
+      </p>
+    </div>
+
+    {% if chat_configurado and telefono %}
+    <div class="wa-toolbar">
+      <button type="button" class="button small button-quiet" id="wa-refresh">Actualizar</button>
+      <span class="muted" id="wa-estado">Cargando…</span>
+    </div>
+
+    <div class="wa-chat" id="wa-lista">
+      <p class="muted wa-vacio">Cargando conversación…</p>
+    </div>
+
+    <form class="wa-form" id="wa-form" autocomplete="off">
+      <textarea id="wa-texto" name="texto" rows="3" maxlength="4096"
+                placeholder="Escribe un mensaje…" required></textarea>
+      <div class="wa-form-actions">
+        <span class="wa-error" id="wa-error" hidden></span>
+        <button type="submit" class="button" id="wa-enviar">Enviar</button>
+      </div>
+    </form>
+    {% else %}
+    <p class="muted chatter-vacio">
+      {% if not telefono %}
+        Este encargo no tiene teléfono, así que no se puede vincular un chat.
+      {% else %}
+        El archivador de WhatsApp no está disponible. Revisa la configuración.
+      {% endif %}
+    </p>
+    {% endif %}
+  </aside>
+</div>
+
+{% if chat_configurado and telefono %}
+<script>
+(function () {
+  var card = document.getElementById('wa-card');
+  if (!card) return;
+
+  var chatUrl = card.getAttribute('data-chat-url');
+  var enviarUrl = card.getAttribute('data-enviar-url');
+  var csrf = card.getAttribute('data-csrf');
+  var lista = document.getElementById('wa-lista');
+  var estado = document.getElementById('wa-estado');
+  var form = document.getElementById('wa-form');
+  var texto = document.getElementById('wa-texto');
+  var boton = document.getElementById('wa-enviar');
+  var errorEl = document.getElementById('wa-error');
+  var refrescar = document.getElementById('wa-refresh');
+  var cargando = false;
+
+  function el(tag, clase, contenido) {
+    var nodo = document.createElement(tag);
+    if (clase) nodo.className = clase;
+    if (contenido !== undefined && contenido !== null) nodo.textContent = contenido;
+    return nodo;
+  }
+
+  function horaActual() {
+    try {
+      return new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function pintar(datos) {
+    var alFinal = lista.getAttribute('data-cargada') !== '1'
+      || (lista.scrollTop + lista.clientHeight >= lista.scrollHeight - 80);
+
+    while (lista.firstChild) lista.removeChild(lista.firstChild);
+
+    var mensajes = datos.mensajes || [];
+    if (!datos.vinculado || !mensajes.length) {
+      lista.appendChild(el('p', 'muted wa-vacio',
+        datos.vinculado ? 'Todavía no hay mensajes en esta conversación.'
+                        : 'No hay ninguna conversación con este teléfono en el archivo.'));
+    } else {
+      var total = datos.total || mensajes.length;
+      if (total > mensajes.length) {
+        lista.appendChild(el('div', 'wa-aviso',
+          'Mostrando los últimos ' + mensajes.length + ' de ' + total + ' mensajes.'));
+      }
+
+      var dia = null;
+      mensajes.forEach(function (m) {
+        if (m.fecha && m.fecha !== dia) {
+          dia = m.fecha;
+          lista.appendChild(el('div', 'wa-dia', m.fecha));
+        }
+
+        var burbuja = el('div', 'wa-msg ' + (m.direction === 'out' ? 'wa-out' : 'wa-in'));
+        var tiposTexto = ['conversation', 'extendedTextMessage'];
+        if (m.tipo && tiposTexto.indexOf(m.tipo) === -1) {
+          burbuja.appendChild(el('div', 'wa-tipo', m.tipo_etiqueta || 'Adjunto'));
+        }
+        burbuja.appendChild(el('div', 'wa-texto', m.texto || ''));
+
+        var meta = m.hora || '';
+        if (m.direction === 'out' && m.estado_etiqueta) {
+          meta += (meta ? ' · ' : '') + m.estado_etiqueta;
+        }
+        if (meta) burbuja.appendChild(el('div', 'wa-meta', meta));
+        lista.appendChild(burbuja);
+      });
+    }
+
+    lista.setAttribute('data-cargada', '1');
+    if (alFinal) lista.scrollTop = lista.scrollHeight;
+  }
+
+  function cargar(sincronizar) {
+    if (cargando) return;
+    cargando = true;
+    estado.textContent = 'Actualizando…';
+
+    var url = chatUrl + (sincronizar ? '?sync=1' : '');
+    fetch(url, {
+      headers: { 'X-Requested-With': 'fetch' },
+      credentials: 'same-origin'
+    }).then(function (resp) {
+      return resp.json().catch(function () {
+        return { ok: false, error: 'Respuesta no válida del servidor.' };
+      });
+    }).then(function (datos) {
+      if (!datos.ok) throw new Error(datos.error || 'No se pudo cargar el chat.');
+      pintar(datos);
+      estado.textContent = 'Actualizado ' + horaActual();
+    }).catch(function (err) {
+      estado.textContent = 'Error: ' + (err.message || 'conexión');
+    }).finally(function () {
+      cargando = false;
+    });
+  }
+
+  form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var mensaje = (texto.value || '').trim();
+    if (!mensaje) return;
+
+    errorEl.hidden = true;
+    boton.disabled = true;
+    boton.textContent = 'Enviando…';
+
+    var fd = new FormData();
+    fd.append('csrf_token', csrf);
+    fd.append('texto', mensaje);
+
+    fetch(enviarUrl, {
+      method: 'POST',
+      body: fd,
+      headers: { 'X-Requested-With': 'fetch' },
+      credentials: 'same-origin'
+    }).then(function (resp) {
+      return resp.json().catch(function () {
+        return { ok: false, error: 'Respuesta no válida del servidor.' };
+      });
+    }).then(function (datos) {
+      if (!datos.ok) throw new Error(datos.error || 'No se pudo enviar el mensaje.');
+      texto.value = '';
+      estado.textContent = 'Mensaje enviado';
+      cargar(false);
+    }).catch(function (err) {
+      errorEl.textContent = err.message || 'No se pudo enviar el mensaje.';
+      errorEl.hidden = false;
+    }).finally(function () {
+      boton.disabled = false;
+      boton.textContent = 'Enviar';
+    });
+  });
+
+  refrescar.addEventListener('click', function () { cargar(true); });
+
+  texto.addEventListener('keydown', function (ev) {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+      ev.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) cargar(false);
+  });
+
+  cargar(false);
+  setInterval(function () {
+    if (!document.hidden) cargar(false);
+  }, 12000);
+})();
+</script>
+{% endif %}
+{% endblock %}

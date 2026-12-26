@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}{{ titulo }} · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Productos</span>
+      <h1>{{ titulo }}</h1>
+      <p class="subtitle">Los campos con * son obligatorios.</p>
+    </div>
+    <a class="btn-ghost" href="{{ url_for('productos.lista') }}">Volver</a>
+  </div>
+
+  {% if errores %}
+  <div class="flash flash-error" role="alert">Revisa los campos marcados.</div>
+  {% endif %}
+
+  <form method="post" class="form" enctype="multipart/form-data" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="foto_actual" value="{{ datos.foto or '' }}">
+
+    <h2 class="section-title">Datos básicos</h2>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="nombre">Nombre *</label>
+        <input id="nombre" name="nombre" type="text" value="{{ datos.nombre }}"
+               required maxlength="120" autocomplete="off"
+               class="{{ 'invalid' if errores.nombre }}">
+        {% if errores.nombre %}<span class="field-error">{{ errores.nombre }}</span>{% endif %}
+      </div>
+      <div class="field">
+        <label for="tipo">Tipo de producto *</label>
+        <select id="tipo" name="tipo" class="{{ 'invalid' if errores.tipo }}">
+          {% for t in tipos %}
+          <option value="{{ t }}" {{ 'selected' if datos.tipo == t }}>{{ tipo_etiquetas[t] }}</option>
+          {% endfor %}
+        </select>
+        {% if errores.tipo %}<span class="field-error">{{ errores.tipo }}</span>{% endif %}
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="codigo_barras">Código de barras</label>
+        <input id="codigo_barras" name="codigo_barras" type="text"
+               value="{{ datos.codigo_barras }}" maxlength="64" autocomplete="off"
+               placeholder="EAN-13, QR interno..." class="{{ 'invalid' if errores.codigo_barras }}">
+        {% if errores.codigo_barras %}<span class="field-error">{{ errores.codigo_barras }}</span>{% endif %}
+      </div>
+      <div class="field">
+        <label for="rastreo">Control de stock *</label>
+        <select id="rastreo" name="rastreo" class="{{ 'invalid' if errores.rastreo }}">
+          {% for r in rastreos %}
+          <option value="{{ r }}" {{ 'selected' if datos.rastreo == r }}>{{ rastreo_etiquetas[r] }}</option>
+          {% endfor %}
+        </select>
+        <span class="field-hint">Por cantidad: un número que tú ajustas. Por número de serie: cada unidad con su IMEI/NS.</span>
+        {% if errores.rastreo %}<span class="field-error">{{ errores.rastreo }}</span>{% endif %}
+      </div>
+    </div>
+
+    <label class="check">
+      <input type="hidden" name="disponible_pos" value="0">
+      <input type="checkbox" name="disponible_pos" value="1"
+             {{ 'checked' if datos.disponible_pos }}>
+      <span>Disponible en el POS (se puede vender desde el mostrador)</span>
+    </label>
+
+    <label class="check">
+      <input type="hidden" name="disponible_antivirus" value="0">
+      <input type="checkbox" name="disponible_antivirus" value="1"
+             {{ 'checked' if datos.disponible_antivirus }}>
+      <span>Disponible en Antivirus (se puede vender/gestionar desde el módulo Antivirus)</span>
+    </label>
+
+    <h2 class="section-title">Precio e impuesto</h2>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="precio">Precio (€) *</label>
+        <input id="precio" name="precio" type="text" inputmode="decimal"
+               value="{{ datos.precio }}" autocomplete="off" placeholder="0,00"
+               class="{{ 'invalid' if errores.precio }}">
+        {% if errores.precio %}<span class="field-error">{{ errores.precio }}</span>{% endif %}
+      </div>
+      <div class="field">
+        <label for="impuesto_id">Impuesto de ventas *</label>
+        <select id="impuesto_id" name="impuesto_id" class="{{ 'invalid' if errores.impuesto_id }}">
+          <option value="">— Elige un impuesto —</option>
+          {% for i in impuestos %}
+          <option value="{{ i.id }}" {{ 'selected' if datos.impuesto_id == i.id|string }}>
+            {{ i.nombre }} · {{ i.porcentaje | pct }}{% if not i.activo %} (inactivo){% endif %}
+          </option>
+          {% endfor %}
+        </select>
+        <span class="field-hint">
+          ¿No está? <a class="link" href="{{ url_for('impuestos.nuevo') }}">Crear un impuesto</a>
+        </span>
+        {% if errores.impuesto_id %}<span class="field-error">{{ errores.impuesto_id }}</span>{% endif %}
+      </div>
+      <div class="field">
+        <label for="categoria_id">Categoría</label>
+        <select id="categoria_id" name="categoria_id" class="{{ 'invalid' if errores.categoria_id }}">
+          <option value="">— Sin categoría —</option>
+          {% for c in categorias %}
+          <option value="{{ c.id }}" {{ 'selected' if datos.categoria_id == c.id|string }}>
+            {{ c.nombre_completo }}{% if not c.activo %} (inactiva){% endif %}
+          </option>
+          {% endfor %}
+        </select>
+        {% if errores.categoria_id %}<span class="field-error">{{ errores.categoria_id }}</span>{% endif %}
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="descripcion_ticket">Descripción para ticket y factura</label>
+      <textarea id="descripcion_ticket" name="descripcion_ticket" rows="3"
+                placeholder="Texto que aparecerá impreso en el ticket y en la factura del POS">{{ datos.descripcion_ticket }}</textarea>
+      {% if errores.descripcion_ticket %}<span class="field-error">{{ errores.descripcion_ticket }}</span>{% endif %}
+    </div>
+
+    <h2 class="section-title">Foto</h2>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="foto">Imagen del producto</label>
+        <input id="foto" name="foto" type="file" accept=".png,.jpg,.jpeg,.webp,.gif,.svg">
+        <span class="field-hint">Formatos png, jpg, jpeg, webp, gif o svg. Máximo 2 MB.</span>
+        {% if errores.foto %}<span class="field-error">{{ errores.foto }}</span>{% endif %}
+      </div>
+      <div class="field">
+        <label>Vista previa</label>
+        <div class="foto-preview">
+          {% if datos.foto %}
+          <img id="foto-preview-img" src="{{ datos.foto }}" alt="Foto del producto">
+          {% else %}
+          <span id="foto-preview-vacia" class="foto-vacia">Sin foto</span>
+          <img id="foto-preview-img" src="" alt="" hidden>
+          {% endif %}
+        </div>
+        {% if datos.foto %}
+        <label class="check check-small">
+          <input type="hidden" name="quitar_foto" value="0">
+          <input type="checkbox" name="quitar_foto" value="1">
+          <span>Quitar la foto actual</span>
+        </label>
+        {% endif %}
+      </div>
+    </div>
+
+    <h2 class="section-title">Stock</h2>
+
+    <div class="field" id="campo-stock">
+      <label for="stock">¿Cuántas tienes? *</label>
+      <input id="stock" name="stock" type="text" inputmode="decimal"
+             value="{{ datos.stock }}" autocomplete="off" placeholder="0"
+             class="{{ 'invalid' if errores.stock }}">
+      <span class="field-hint" id="hint-stock">Unidades disponibles. Se usa solo con control por cantidad.</span>
+      {% if errores.stock %}<span class="field-error">{{ errores.stock }}</span>{% endif %}
+    </div>
+
+    <h2 class="section-title">Variantes del producto</h2>
+
+    {% if variantes_filas %}
+    <p class="section-lead">
+      Marca qué atributos tiene este producto y qué valores concretos admite
+      (por ejemplo Color: <em>Negro, Azul</em>). Un móvil puede no existir en rosa
+      mientras que otro sí.
+      <a class="link" href="{{ url_for('variantes.lista') }}">Gestionar el catálogo</a>
+    </p>
+
+    {% for fila in variantes_filas %}
+    <div class="variante-row {{ 'activa' if fila.activa }}">
+      <label class="check check-inline">
+        <input type="checkbox" name="var_{{ fila.variante.id }}" value="1"
+               {{ 'checked' if fila.activa }}
+               onchange="this.closest('.variante-row').classList.toggle('activa', this.checked)">
+        <span><strong>{{ fila.variante.nombre }}</strong></span>
+      </label>
+      <div class="field field-inline">
+        <input type="text" name="val_{{ fila.variante.id }}" value="{{ fila.valores }}"
+               autocomplete="off" placeholder="Negro, Azul, Verde">
+        {% if errores['val_' ~ fila.variante.id] %}
+        <span class="field-error">{{ errores['val_' ~ fila.variante.id] }}</span>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="empty">
+      <p>Todavía no hay atributos en el catálogo de variantes.</p>
+      <a class="button" href="{{ url_for('variantes.lista') }}">Crear la primera variante</a>
+    </div>
+    {% endif %}
+
+    <div class="form-actions">
+      <button type="submit">{{ boton }}</button>
+      <a class="button button-quiet" href="{{ url_for('productos.lista') }}">Cancelar</a>
+      {% if producto_id %}
+      <a class="link" href="{{ url_for('productos.editar', producto_id=producto_id) }}">Descartar cambios</a>
+      {% endif %}
+    </div>
+  </form>
+</section>
+
+<script>
+(function () {
+  var rastreo = document.getElementById('rastreo');
+  var campo = document.getElementById('campo-stock');
+  var hint = document.getElementById('hint-stock');
+  if (!rastreo || !campo) return;
+  function actualizar() {
+    var porSerie = rastreo.value === 'serie';
+    campo.classList.toggle('campo-oculto', porSerie);
+    if (hint) {
+      hint.textContent = porSerie
+        ? 'El stock se calcula solo con las unidades (número de serie) que marque como disponibles.'
+        : 'Unidades disponibles. Se usa solo con control por cantidad.';
+    }
+  }
+  rastreo.addEventListener('change', actualizar);
+  actualizar();
+
+  var input = document.getElementById('foto');
+  var img = document.getElementById('foto-preview-img');
+  var vacia = document.getElementById('foto-preview-vacia');
+  if (input && img) {
+    input.addEventListener('change', function () {
+      var fichero = input.files && input.files[0];
+      if (!fichero) return;
+      img.src = URL.createObjectURL(fichero);
+      img.hidden = false;
+      if (vacia) vacia.hidden = true;
+    });
+  }
+})();
+</script>
+{% endblock %}

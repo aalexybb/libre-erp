@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}{{ titulo }} · CRM · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">CRM</span>
+      <h1>{{ titulo }}</h1>
+      <p class="subtitle">Los campos con * son obligatorios. Se guarda solo al salir de cada campo.</p>
+    </div>
+    <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; justify-content:flex-end;">
+      <span id="autosave-estado" class="autosave-estado" aria-live="polite"></span>
+      <a class="btn-ghost" href="{{ volver or url_for('crm.lista') }}">{{ 'Volver a la ficha' if volver else 'Volver al CRM' }}</a>
+    </div>
+  </div>
+
+  {% if errores %}
+  <div class="flash flash-error" role="alert">Revisa los campos marcados.</div>
+  {% endif %}
+  <div class="flash flash-error" id="autosave-errores" role="alert" hidden></div>
+
+  <form method="post" class="form" id="cliente-form" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="field">
+      <label for="nombre">Nombre *</label>
+      <input id="nombre" name="nombre" type="text" value="{{ datos.nombre }}"
+             required maxlength="120" autocomplete="off"
+             class="{{ 'invalid' if errores.nombre }}">
+      {% if errores.nombre %}<span class="field-error">{{ errores.nombre }}</span>{% endif %}
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="dni">DNI / NIF</label>
+        <input id="dni" name="dni" type="text" value="{{ datos.dni }}"
+               maxlength="20" autocomplete="off" class="{{ 'invalid' if errores.dni }}">
+        {% if errores.dni %}<span class="field-error">{{ errores.dni }}</span>{% endif %}
+      </div>
+      <div class="field">
+        <label for="telefono">Teléfono</label>
+        <input id="telefono" name="telefono" type="text" value="{{ datos.telefono }}"
+               maxlength="30" autocomplete="off" class="{{ 'invalid' if errores.telefono }}">
+        {% if errores.telefono %}<span class="field-error">{{ errores.telefono }}</span>{% endif %}
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="correo">Correo electrónico</label>
+      <input id="correo" name="correo" type="email" value="{{ datos.correo }}"
+             maxlength="120" autocomplete="off" class="{{ 'invalid' if errores.correo }}">
+      {% if errores.correo %}<span class="field-error">{{ errores.correo }}</span>{% endif %}
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="codigo_postal">Código postal</label>
+        <input id="codigo_postal" name="codigo_postal" type="text" value="{{ datos.codigo_postal }}"
+               maxlength="10" autocomplete="postal-code" class="{{ 'invalid' if errores.codigo_postal }}">
+        {% if errores.codigo_postal %}<span class="field-error">{{ errores.codigo_postal }}</span>{% endif %}
+      </div>
+      <div class="field">
+        <label for="direccion">Dirección</label>
+        <input id="direccion" name="direccion" type="text" value="{{ datos.direccion }}"
+               maxlength="255" autocomplete="off" class="{{ 'invalid' if errores.direccion }}">
+        {% if errores.direccion %}<span class="field-error">{{ errores.direccion }}</span>{% endif %}
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="notas_internas">Notas internas</label>
+      <textarea id="notas_internas" name="notas_internas" rows="4"
+                maxlength="65535" placeholder="Visible solo para el equipo">{{ datos.notas_internas }}</textarea>
+      {% if errores.notas_internas %}<span class="field-error">{{ errores.notas_internas }}</span>{% endif %}
+    </div>
+
+    <label class="check">
+      <input type="hidden" name="acepta_comunicaciones" value="0">
+      <input type="checkbox" name="acepta_comunicaciones" value="1"
+             {{ 'checked' if datos.acepta_comunicaciones }}>
+      <span>Acepta recibir comunicaciones (avisos, novedades, promociones)</span>
+    </label>
+
+    <div class="form-actions">
+      <button type="submit">{{ boton }}</button>
+      <a class="button button-quiet" href="{{ volver or url_for('crm.lista') }}">Cancelar</a>
+    </div>
+  </form>
+</section>
+
+<script>
+(function () {
+  // Autoguardado igual que en la ficha de reparación: guarda al salir de cada
+  // campo, en segundo plano y sin recargar la página.
+  var form = document.getElementById('cliente-form');
+  if (!form || !window.fetch || !window.FormData) return;
+  var estado = document.getElementById('autosave-estado');
+  var cajaErrores = document.getElementById('autosave-errores');
+  var pendiente = null;
+  var enCurso = null;
+  var ultimoGuardado = null;
+  var temporizador = null;
+  var activo = true;
+
+  function claveFormulario() {
+    var fd = new FormData(form);
+    var partes = [];
+    fd.forEach(function (valor, campo) { partes.push(campo + '\u0000' + valor); });
+    return partes.join('\u0001');
+  }
+
+  function mostrar(texto, esError) {
+    if (!estado) return;
+    estado.textContent = texto;
+    estado.className = 'autosave-estado' + (esError ? ' autosave-error' : texto ? ' autosave-ok' : '');
+    clearTimeout(mostrar._t);
+    if (texto && !esError) {
+      mostrar._t = setTimeout(function () {
+        estado.textContent = '';
+        estado.className = 'autosave-estado';
+      }, 2500);
+    }
+  }
+
+  function pintarErrores(errores) {
+    if (!cajaErrores) return;
+    var mensajes = Object.keys(errores || {}).map(function (clave) { return errores[clave]; });
+    cajaErrores.textContent = mensajes.join(' ');
+    cajaErrores.hidden = !mensajes.length;
+  }
+
+  function enviar() {
+    if (!pendiente) return;
+    var trabajo = pendiente;
+    pendiente = null;
+    enCurso = trabajo.clave;
+    mostrar('Guardando…', false);
+    fetch(window.location.href, {
+      method: 'POST',
+      body: trabajo.datos,
+      headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' },
+      credentials: 'same-origin',
+      keepalive: true
+    }).then(function (respuesta) {
+      return respuesta.json().then(function (datos) { return { ok: respuesta.ok, datos: datos }; });
+    }).then(function (res) {
+      if (res.ok && res.datos && res.datos.ok) {
+        ultimoGuardado = trabajo.clave;
+        pintarErrores(null);
+        mostrar('Guardado', false);
+      } else {
+        pintarErrores(res.datos && res.datos.errores);
+        mostrar('No se pudo guardar', true);
+      }
+    }).catch(function () {
+      mostrar('No se pudo guardar', true);
+    }).finally(function () {
+      enCurso = null;
+      if (pendiente) enviar();
+    });
+  }
+
+  function encolar() {
+    if (!activo) return;
+    var clave = claveFormulario();
+    if (enCurso ? enCurso === clave : clave === ultimoGuardado) return;
+    if (pendiente && pendiente.clave === clave) return;
+    pendiente = { clave: clave, datos: new FormData(form) };
+    if (!enCurso) enviar();
+  }
+
+  function programar() {
+    clearTimeout(temporizador);
+    temporizador = setTimeout(encolar, 250);
+  }
+
+  document.addEventListener('focusout', function (evento) {
+    if (evento.target && evento.target.form === form) programar();
+  });
+  document.addEventListener('change', function (evento) {
+    if (evento.target && evento.target.form === form) programar();
+  });
+
+  // Al salir por un enlace (Volver/Cancelar) se lanza ya el guardado pendiente:
+  // keepalive lo entrega aunque la página navegue.
+  document.querySelectorAll('a[href]').forEach(function (enlace) {
+    enlace.addEventListener('click', function () {
+      clearTimeout(temporizador);
+      encolar();
+    });
+  });
+
+  form.addEventListener('submit', function () {
+    activo = false;
+    clearTimeout(temporizador);
+  });
+
+  ultimoGuardado = claveFormulario();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}Variantes · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Productos</span>
+      <h1>Variantes</h1>
+      <p class="subtitle">Atributos reutilizables: Color, Talla, Capacidad...</p>
+    </div>
+    <div class="head-actions">
+      <a class="btn-ghost" href="{{ url_for('productos.lista') }}">Productos</a>
+      <a class="btn-ghost" href="{{ url_for('main.index') }}">Inicio</a>
+    </div>
+  </div>
+
+  {% if error %}
+  <div class="flash flash-error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  <div class="toolbar">
+    <form method="post" action="{{ url_for('variantes.nueva') }}" class="search">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="text" name="nombre" maxlength="60" required autocomplete="off"
+             placeholder="Nombre del atributo (por ejemplo Color)">
+      <button type="submit" class="small">Añadir</button>
+    </form>
+  </div>
+
+  <p class="section-lead">
+    El catálogo es global: cada producto decide qué variantes tiene y qué valores
+    concretos admite. Una variante en uso no se puede borrar.
+  </p>
+
+  {% if variantes %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Nombre</th>
+          <th>Usada en</th>
+          <th class="col-acciones">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for v in variantes %}
+        <tr>
+          <td>
+            <form method="post"
+                  action="{{ url_for('variantes.editar', variante_id=v.id) }}"
+                  class="form-rename">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="text" name="nombre" value="{{ v.nombre }}" maxlength="60"
+                     autocomplete="off" aria-label="Nombre de la variante">
+              <button type="submit" class="small">Renombrar</button>
+            </form>
+          </td>
+          <td>
+            {{ usos_productos.get(v.id, 0) }} producto{{ 's' if usos_productos.get(v.id, 0) != 1 }}
+            · {{ usos_series.get(v.id, 0) }} unidad{{ 'es' if usos_series.get(v.id, 0) != 1 }}
+          </td>
+          <td class="col-acciones">
+            <form method="post"
+                  action="{{ url_for('variantes.eliminar', variante_id=v.id) }}"
+                  data-confirm="¿Eliminar la variante «{{ v.nombre }}»?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="link link-danger">Eliminar</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-foot">{{ variantes|length }} variante{{ 's' if variantes|length != 1 }}</p>
+  {% else %}
+  <div class="empty">
+    <p>Todavía no hay variantes en el catálogo.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

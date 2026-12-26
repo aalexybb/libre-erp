@@ -1,0 +1,130 @@
+{% extends "pos/base_pos.html" %}
+{% block title %}Cerrar caja · POS{% endblock %}
+
+{% block pos_content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Arqueo</span>
+      <h1>Cerrar caja #{{ caja.id }}</h1>
+      <p class="subtitle">
+        Abierta por <strong>{{ caja.cajero.nombre }}</strong> el {{ caja.abierta_at | fecha_hora }}.
+      </p>
+    </div>
+    <a class="btn-ghost" href="{{ url_for('pos.entrada') }}">Volver</a>
+  </div>
+
+  {% if en_curso %}
+  <div class="flash flash-error">
+    Hay {{ en_curso }} ticket{% if en_curso != 1 %}s{% endif %} en curso.
+    Cóbralos o vacíalos antes de cerrar la caja.
+  </div>
+  {% endif %}
+
+  <div class="pos-grid">
+    <div class="pos-panel">
+      <h2 class="section-title">Resumen del turno</h2>
+      <div class="pos-resumen">
+        <div class="pos-dato"><span>Fondo inicial</span><strong>{{ caja.fondo_inicial | money }}</strong></div>
+        <div class="pos-dato"><span>Efectivo esperado</span><strong>{{ esperado | money }}</strong></div>
+      </div>
+
+      <table class="table">
+        <thead><tr><th>Método de cobro</th><th>Tickets</th><th>Importe</th></tr></thead>
+        <tbody>
+          {% for metodo, importe, n in metodos %}
+          <tr>
+            <td>{{ metodo.nombre }}{% if metodo.es_efectivo %} <small class="muted">(en caja)</small>{% endif %}</td>
+            <td>{{ n }}</td>
+            <td><strong>{{ importe | money }}</strong></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="3" class="muted">Todavía no hay cobros en este turno.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      <h2 class="section-title">Movimientos de efectivo</h2>
+      {% if movimientos %}
+      <table class="table">
+        <thead><tr><th>Hora</th><th>Tipo</th><th>Concepto</th><th class="col-num">Importe</th></tr></thead>
+        <tbody>
+          {% for m in movimientos %}
+          <tr>
+            <td>{{ m.created_at | fecha_hora }}</td>
+            <td>{{ 'Retirada' if m.tipo == 'retirada' else 'Aporte' }}</td>
+            <td class="muted">{{ m.concepto or '—' }}</td>
+            <td class="col-num {% if m.importe < 0 %}pos-dto{% endif %}">{{ m.importe | money }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="muted">Sin retiradas ni aportes en este turno.</p>
+      {% endif %}
+
+      {% if cajero.puede_cerrar %}
+      <details class="pos-anular">
+        <summary>Retirada o aporte de efectivo</summary>
+        <form method="post" action="{{ url_for('pos.caja_movimiento') }}" class="form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="field-row">
+            <div class="field">
+              <label for="mv-tipo">Tipo</label>
+              <select id="mv-tipo" name="tipo">
+                <option value="retirada">Retirada (sacar dinero)</option>
+                <option value="aporte">Aporte (meter dinero)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="mv-importe">Importe (€)</label>
+              <input id="mv-importe" name="importe" type="text" inputmode="decimal" required>
+            </div>
+          </div>
+          <div class="field">
+            <label for="mv-concepto">Concepto</label>
+            <input id="mv-concepto" name="concepto" maxlength="120" placeholder="Ej.: ingreso en banco">
+          </div>
+          <div class="form-actions">
+            <button type="submit">Registrar movimiento</button>
+          </div>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+
+    <div class="pos-panel pos-panel-venta">
+      <h2 class="section-title">Arqueo de efectivo</h2>
+      <form method="post" action="{{ url_for('pos.cerrar_post') }}" class="form" novalidate
+            data-esperado="{{ esperado }}"
+            data-confirm="¿Cerrar la caja? Después no se podrán añadir tickets a este turno.">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="field">
+          <label for="conteo_efectivo">Efectivo que hay en el cajón (€)</label>
+          <input id="conteo_efectivo" name="conteo_efectivo" type="text" inputmode="decimal"
+                 required autocomplete="off" placeholder="0,00">
+          <span class="field-hint">Cuenta los billetes y monedas antes de cerrar.</span>
+        </div>
+        <div class="field">
+          <label for="notas">Notas del cierre (opcional)</label>
+          <input id="notas" name="notas" maxlength="255">
+        </div>
+
+        <div class="arqueo-vista">
+          <div class="pos-dato"><span>Esperado</span><strong>{{ esperado | money }}</strong></div>
+          <div class="pos-dato"><span>Contado</span><strong id="arqueo-contado">—</strong></div>
+          <div class="pos-dato"><span>Diferencia</span><strong id="arqueo-diferencia">—</strong></div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="button" {% if en_curso %}disabled{% endif %}>
+            Cerrar caja y guardar arqueo
+          </button>
+          <a class="button button-quiet" href="{{ url_for('pos.entrada') }}">Cancelar</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+<script src="{{ url_for('static', filename='pos.js') }}?v={{ static_v }}"></script>
+{% endblock %}

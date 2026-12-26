@@ -1,0 +1,357 @@
+/* Hoja de la orden de reparación: réplica en pantalla del PDF de la orden.
+   Geometría medida sobre el PDF original (A4, 595.28 x 841.89 pt, Montserrat).
+   Las posiciones son absolutas y están ancladas a la línea base del texto:
+   el desplazamiento de cada bloque (--off-*) es la distancia entre el borde
+   superior del bloque y su línea base, con la altura de línea fijada. */
+
+@font-face {
+  font-family: "Montserrat";
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+  src: url("fonts/Montserrat-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Montserrat";
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+  src: url("fonts/Montserrat-Medium.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Montserrat";
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+  src: url("fonts/Montserrat-Bold.ttf") format("truetype");
+}
+
+.hoja {
+  /* línea base - borde superior del bloque */
+  --off-cuerpo: 11.351pt; /* 10.24 pt / altura de línea 15.36 pt */
+  --off-titulo: 19.825pt; /* 20.48 pt / altura de línea 24.97 pt */
+
+  position: relative;
+  width: 595.28pt;
+  height: 841.89pt;
+  margin: 0 auto;
+  padding: 0;
+  background: #fff;
+  color: #111827;
+  font-family: "Montserrat", "Helvetica Neue", Arial, sans-serif;
+  font-size: 10.24pt;
+  line-height: 15.36pt;
+  font-weight: 400;
+  overflow: hidden;
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.14);
+  -webkit-font-smoothing: antialiased;
+}
+
+.hoja *,
+.hoja *::before,
+.hoja *::after { box-sizing: border-box; }
+
+.hoja h1,
+.hoja p,
+.hoja div { margin: 0; padding: 0; }
+
+.hoja b,
+.hoja strong { font-weight: 700; }
+
+/* ---------------------------------------------------------------- cabecera */
+
+.hoja-logo {
+  position: absolute;
+  left: 26.24pt;
+  top: 25.79pt;
+  width: 61.44pt;
+  height: 61.44pt;
+  display: block;
+}
+
+.hoja-qr {
+  position: absolute;
+  left: 97.68pt;
+  top: 25.79pt;
+  width: 61.44pt;
+  height: 61.44pt;
+  display: block;
+}
+
+.hoja-empresa {
+  position: absolute;
+  right: 27.15pt;
+  top: calc(36.67pt - var(--off-cuerpo));
+  width: 300pt;
+  text-align: right;
+  line-height: 15.36pt;
+  color: #111827;
+}
+
+.hoja-marca {
+  position: absolute;
+  left: 26.24pt;
+  top: calc(103.23pt - var(--off-cuerpo));
+  line-height: 15.36pt;
+  font-weight: 700;
+  color: #22980b;
+}
+
+/* ------------------------------------------------------------------ título */
+
+.hoja-titulo {
+  position: absolute;
+  left: 26.24pt;
+  top: calc(166.40pt - var(--off-titulo));
+  font-size: 20.48pt;
+  line-height: 24.97pt;
+  font-weight: 500;
+  color: #22980b;
+  white-space: pre;
+}
+
+/* ------------------------------------------------------------------- datos */
+
+.hoja-datos-izq,
+.hoja-datos-der {
+  position: absolute;
+  top: calc(190.08pt - var(--off-cuerpo));
+  line-height: 15.36pt;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.hoja-datos-izq { left: 26.24pt; width: 265pt; }
+.hoja-datos-der { left: 297.60pt; width: 270pt; }
+
+.hoja-datos-izq b,
+.hoja-datos-der b,
+.hoja-pin b { color: #8baf86; font-weight: 700; }
+
+.hoja-pin {
+  position: absolute;
+  left: 297.60pt;
+  top: calc(277.12pt - var(--off-cuerpo));
+  line-height: 15.36pt;
+  white-space: nowrap;
+}
+
+/* Línea corta bajo «CODI / PIN:» (0,48 pt: se pinta con 1 px y se aplasta,
+   porque el navegador redondea las cajas más finas de un píxel a cero). */
+.hoja-pin-linea,
+.hoja-firma-linea,
+.hoja-grid-borde {
+  position: absolute;
+  height: 1px;
+  background: #000;
+  transform: scaleY(0.64);
+  transform-origin: 0 0;
+}
+
+.hoja-pin-linea {
+  left: 297.50pt;
+  top: 296.78pt;
+  width: 89.73pt;
+}
+
+/* Cuadrícula 3x3 del patrón de desbloqueo */
+.hoja-grid {
+  position: absolute;
+  left: 432.81pt;
+  top: 266.50pt;
+  width: 46.55pt;
+  height: 70pt;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+}
+.hoja-grid span {
+  background: #f3f7f3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* Fila central: sin relleno */
+.hoja-grid span:nth-child(4),
+.hoja-grid span:nth-child(5),
+.hoja-grid span:nth-child(6) { background: #fff; }
+/* Separadores verticales */
+.hoja-grid span:nth-child(3n+2),
+.hoja-grid span:nth-child(3n) { border-left: 1px solid #d9e5d9; }
+.hoja-grid span:nth-child(5),
+.hoja-grid span:nth-child(6) { border-left-color: #c7c9cc; }
+/* Línea entre la primera y la segunda fila */
+.hoja-grid span:nth-child(-n+3) { border-bottom: 1px solid #e4ece3; }
+.hoja-grid span::after {
+  content: "";
+  width: 1.92pt;
+  height: 1.92pt;
+  border-radius: 50%;
+  background: #111827;
+}
+/* Bordes verdes superior e inferior de la cuadrícula */
+.hoja-grid-borde { left: 432.81pt; width: 46.55pt; background: #8baf86; z-index: 2; }
+.hoja-grid-borde.sup { top: 266.26pt; }
+.hoja-grid-borde.inf { top: 336.26pt; }
+
+/* ---------------------------------------------------------------- síntomas */
+
+.hoja-simptomes {
+  position: absolute;
+  left: 26.24pt;
+  top: calc(366.08pt - var(--off-titulo));
+  font-size: 20.48pt;
+  line-height: 24.97pt;
+  font-weight: 500;
+  color: #22980b;
+}
+
+.hoja-linea-1,
+.hoja-linea-2 {
+  position: absolute;
+  left: 26.39pt;
+  width: 541.74pt;
+  height: 1.29pt;
+  background: #111827;
+}
+.hoja-linea-1 { top: 370.92pt; }
+.hoja-linea-2 { top: 432.33pt; }
+
+.hoja-descripcion {
+  position: absolute;
+  left: 26.24pt;
+  top: calc(393.60pt - var(--off-cuerpo));
+  width: 541.74pt;
+  max-height: 46pt;
+  overflow: hidden;
+  line-height: 15.36pt;
+  white-space: pre-wrap;
+}
+
+/* ------------------------------------------------------------- condiciones */
+
+.hoja-condiciones {
+  position: absolute;
+  left: 26.24pt;
+  top: calc(455.04pt - var(--off-cuerpo));
+  width: 542.05pt;
+  line-height: 15.36pt;
+  color: #555555;
+}
+/* Cada línea va fijada a mano con los mismos cortes que el PDF: así el
+   texto legal se parte exactamente igual que en la orden impresa. */
+.hoja-condiciones .cj {
+  white-space: nowrap;
+  text-align: justify;
+  text-align-last: justify;
+}
+/* Última línea de cada párrafo: sin justificar */
+.hoja-condiciones .cj.fin {
+  text-align: left;
+  text-align-last: left;
+}
+/* Separación entre el primer párrafo y el resto */
+.hoja-condiciones .cj.salto { margin-top: 9.6pt; }
+.hoja-condiciones b { color: #555555; font-weight: 700; }
+
+/* ----------------------------------------------------------------- firmas */
+
+.hoja-firma-linea { top: 684.97pt; width: 243.28pt; }
+.hoja-firma-linea.izq { left: 26.39pt; }
+.hoja-firma-linea.der { left: 297.50pt; }
+
+.hoja-firma {
+  position: absolute;
+  top: calc(705.28pt - var(--off-cuerpo));
+  line-height: 15.36pt;
+  font-weight: 500;
+  color: #555555;
+  white-space: nowrap;
+}
+.hoja-firma.izq { left: 26.24pt; }
+.hoja-firma.der { left: 297.60pt; }
+
+/* ---------------------------------------------- móviles (front / back) */
+
+.hoja-moviles {
+  position: absolute;
+  left: 26.24pt;
+  top: 274pt;
+  display: flex;
+  gap: 22pt;
+}
+
+.movil {
+  position: relative;
+  width: 54pt;
+  height: 70pt;
+  cursor: crosshair;
+}
+.movil svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.movil-etiqueta {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 7pt;
+  text-align: center;
+  font-size: 6pt;
+  line-height: 6pt;
+  color: #8baf86;
+  pointer-events: none;
+}
+
+.movil-x {
+  position: absolute;
+  width: 7pt;
+  height: 7pt;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+.movil-x::before,
+.movil-x::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 1.1pt;
+  height: 100%;
+  margin-left: -0.55pt;
+  background: #dc2626;
+}
+.movil-x::before { transform: rotate(45deg); }
+.movil-x::after { transform: rotate(-45deg); }
+
+/* ------------------------------------------------------------------ impr. */
+
+@media print {
+  @page { size: A4 portrait; margin: 0; }
+
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 210mm;
+    height: 297mm;
+    background: #fff !important;
+    overflow: hidden;
+  }
+
+  .barra-imprimir { display: none !important; }
+
+  .hoja {
+    width: 210mm;
+    height: 297mm;
+    margin: 0 !important;
+    box-shadow: none;
+    overflow: hidden;
+    page-break-after: avoid;
+    /* Las líneas y los rellenos verdes son fondos: hay que forzar su impresión. */
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

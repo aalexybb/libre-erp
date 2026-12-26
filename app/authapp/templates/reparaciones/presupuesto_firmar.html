@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}{% if exito %}Presupuesto aceptado{% elif rep.presupuesto_aceptado %}Presupuesto aceptado{% else %}Aceptar presupuesto{% endif %} · {{ empresa.marca }}{% endblock %}
+
+{% block content %}
+<section class="card" style="max-width:640px;margin:0 auto;">
+  <div class="head">
+    <div>
+      <span class="badge">{{ empresa.marca }}</span>
+      <h1>{% if exito %}Presupuesto aceptado{% elif rep.presupuesto_aceptado %}Presupuesto ya aceptado{% else %}Aceptar presupuesto{% endif %}</h1>
+      <p class="subtitle">{{ rep.numero }} · {{ rep.cliente.nombre if rep.cliente else '' }}</p>
+    </div>
+  </div>
+
+  <div class="section-title">Detalle de la reparación</div>
+  <div class="table-wrap" style="margin-top:0.6rem;">
+    <table class="table">
+      <tbody>
+        <tr><th style="width:160px;">Reparación</th><td><strong>{{ rep.numero }}</strong></td></tr>
+        <tr><th>Cliente</th><td>{{ rep.cliente.nombre if rep.cliente else '—' }}</td></tr>
+        {% if rep.dispositivo %}
+        <tr><th>Dispositivo</th><td>{{ rep.dispositivo.marca or '' }} {{ rep.dispositivo.nombre }}</td></tr>
+        {% if rep.dispositivo.falla %}<tr><th>Falla</th><td>{{ rep.dispositivo.falla }}</td></tr>{% endif %}
+        {% endif %}
+        {% if rep.descripcion %}<tr><th>Descripción</th><td style="white-space:pre-wrap;">{{ rep.descripcion }}</td></tr>{% endif %}
+        <tr><th>Presupuesto</th><td><strong style="font-size:1.1rem;">{{ rep.precio|money if rep.precio is not none else 'Pendiente' }}</strong></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  {% if exito %}
+    <div class="flash flash-success" role="status" style="margin-top:1rem;">Has aceptado el presupuesto correctamente. Gracias.</div>
+    <div class="section-title">Confirmación</div>
+    <div class="table-wrap" style="margin-top:0.6rem;">
+      <table class="table">
+        <tbody>
+          <tr><th style="width:160px;">DNI/NIE</th><td><strong>{{ rep.presupuesto_dni or '—' }}</strong></td></tr>
+          <tr><th>Fecha</th><td>{{ rep.presupuesto_firmado_at.strftime('%d/%m/%Y %H:%M') if rep.presupuesto_firmado_at else '—' }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    {% if rep.presupuesto_firma %}
+    <div style="margin-top:1rem;">
+      <p style="margin:0 0 0.4rem;font-weight:600;color:#334155;">Tu firma</p>
+      <div style="border:1px solid #e2e8f0;border-radius:10px;background:#fff;padding:0.5rem;display:inline-block;max-width:100%;">
+        <img src="{{ rep.presupuesto_firma }}" alt="Firma registrada" style="max-width:100%;height:auto;display:block;">
+      </div>
+    </div>
+    {% endif %}
+
+  {% elif rep.presupuesto_aceptado or ya_aceptado %}
+    <div class="flash flash-info" role="status" style="margin-top:1rem;">
+      Este presupuesto ya ha sido aceptado
+      {% if rep.presupuesto_estado == 'aceptado_manual' %}(confirmado por el taller){% endif %}.
+    </div>
+    <div class="table-wrap" style="margin-top:0.6rem;">
+      <table class="table">
+        <tbody>
+          <tr><th style="width:160px;">Estado</th><td><strong>{{ 'Aceptado (cliente)' if rep.presupuesto_estado == 'aceptado' else 'Aceptado (confirmado manualmente)' }}</strong></td></tr>
+          {% if rep.presupuesto_dni %}<tr><th>DNI/NIE</th><td>{{ rep.presupuesto_dni }}</td></tr>{% endif %}
+          <tr><th>Fecha</th><td>{{ rep.presupuesto_firmado_at.strftime('%d/%m/%Y %H:%M') if rep.presupuesto_firmado_at else '—' }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    {% if rep.presupuesto_firma %}
+    <div style="margin-top:1rem;">
+      <p style="margin:0 0 0.4rem;font-weight:600;color:#334155;">Firma</p>
+      <div style="border:1px solid #e2e8f0;border-radius:10px;background:#fff;padding:0.5rem;display:inline-block;max-width:100%;">
+        <img src="{{ rep.presupuesto_firma }}" alt="Firma registrada" style="max-width:100%;height:auto;display:block;">
+      </div>
+    </div>
+    {% endif %}
+
+  {% else %}
+    {% if errores %}
+    <div class="flash flash-error" role="alert" style="margin-top:1rem;">Revisa los campos marcados e inténtalo de nuevo.</div>
+    {% endif %}
+
+    <p style="margin:1rem 0 0;color:#334155;">Para aceptar el presupuesto de <strong>{{ rep.precio|money if rep.precio is not none else '—' }}</strong>, indica tu DNI/NIE y firma con el dedo en el recuadro.</p>
+
+    <form method="post" class="form" id="form-firma" novalidate>
+      <input type="hidden" name="pub_csrf" value="{{ pub_csrf }}">
+      <input type="hidden" name="firma_data" id="firma_data" value="">
+
+      <div class="field">
+        <label for="dni">DNI / NIE *</label>
+        <input id="dni" name="dni" type="text" value="{{ dni_valor }}"
+               required maxlength="20" autocomplete="off" inputmode="text"
+               placeholder="Ej.: 12345678Z"
+               class="{{ 'invalid' if errores.dni }}"
+               style="font-size:1.1rem;padding:0.8rem 0.9rem;">
+        {% if errores.dni %}<span class="field-error">{{ errores.dni }}</span>{% endif %}
+      </div>
+
+      <div class="field">
+        <label for="firma-canvas">Firma con el dedo *</label>
+        <p class="field-hint" style="margin-top:-0.1rem;">Dibuja tu firma dentro del recuadro.</p>
+        <div style="border:2px solid {{ '#dc2626' if errores.firma else '#cbd5e1' }};border-radius:12px;background:#fff;overflow:hidden;touch-action:none;">
+          <canvas id="firma-canvas" style="display:block;width:100%;height:220px;touch-action:none;"></canvas>
+        </div>
+        {% if errores.firma %}<span class="field-error">{{ errores.firma }}</span>{% endif %}
+        <div style="margin-top:0.5rem;display:flex;gap:0.6rem;flex-wrap:wrap;">
+          <button type="button" class="button button-quiet" id="btn-limpiar-firma" style="width:auto;margin:0;">Limpiar firma</button>
+        </div>
+      </div>
+
+      <div class="form-actions" style="flex-direction:column;align-items:stretch;">
+        <button type="submit" style="width:100%;font-size:1.05rem;padding:0.9rem;">Aceptar presupuesto y firmar</button>
+        <p class="field-hint" style="margin:0.6rem 0 0;text-align:center;">Al firmar aceptas el presupuesto indicado para la reparación {{ rep.numero }}.</p>
+      </div>
+    </form>
+
+    <script>
+    (function () {
+      var canvas = document.getElementById('firma-canvas');
+      var form = document.getElementById('form-firma');
+      var input = document.getElementById('firma_data');
+      var btnClear = document.getElementById('btn-limpiar-firma');
+      if (!canvas || !form || !input) return;
+      var ctx = canvas.getContext('2d');
+      var drawing = false;
+      var hasInk = false;
+
+      function resizeCanvas() {
+        var ratio = Math.max(window.devicePixelRatio || 1, 1);
+        var rect = canvas.getBoundingClientRect();
+        var w = Math.max(Math.floor(rect.width * ratio), 1);
+        var h = Math.max(Math.floor(rect.height * ratio), 1);
+        if (canvas.width === w && canvas.height === h) return;
+        var prev = null;
+        if (hasInk) {
+          try { prev = canvas.toDataURL(); } catch (e) { prev = null; }
+        }
+        canvas.width = w;
+        canvas.height = h;
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#0f172a';
+        if (prev) {
+          var img = new Image();
+          img.onload = function () { ctx.drawImage(img, 0, 0, rect.width, rect.height); };
+          img.src = prev;
+        }
+      }
+
+      function pos(evt) {
+        var rect = canvas.getBoundingClientRect();
+        return { x: evt.clientX - rect.left, y: evt.clientY - rect.top };
+      }
+
+      function start(evt) {
+        evt.preventDefault();
+        drawing = true;
+        var p = pos(evt);
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+      }
+      function move(evt) {
+        if (!drawing) return;
+        evt.preventDefault();
+        var p = pos(evt);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        hasInk = true;
+      }
+      function end(evt) {
+        if (!drawing) return;
+        evt.preventDefault();
+        drawing = false;
+      }
+
+      canvas.addEventListener('pointerdown', start);
+      canvas.addEventListener('pointermove', move);
+      canvas.addEventListener('pointerup', end);
+      canvas.addEventListener('pointercancel', end);
+      canvas.addEventListener('pointerleave', end);
+
+      btnClear.addEventListener('click', function () {
+        var rect = canvas.getBoundingClientRect();
+        ctx.clearRect(0, 0, rect.width, rect.height);
+        hasInk = false;
+        input.value = '';
+      });
+
+      form.addEventListener('submit', function (e) {
+        if (!hasInk) {
+          e.preventDefault();
+          input.value = '';
+          alert('Por favor, dibuja tu firma en el recuadro antes de enviar.');
+          return;
+        }
+        try {
+          // Enviar solo base64 (sin prefijo data:) para evitar bloqueos de WAF/proxy
+          input.value = canvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
+        } catch (err) {
+          input.value = '';
+        }
+        if (!input.value) {
+          e.preventDefault();
+          alert('No se pudo capturar la firma. Inténtalo de nuevo.');
+        }
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+      setTimeout(resizeCanvas, 0);
+      resizeCanvas();
+    })();
+    </script>
+  {% endif %}
+</section>
+{% endblock %}

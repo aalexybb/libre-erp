@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename=empresa.logo) }}">
+  <title>{% block title %}LIBRE-ERP{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ static_v }}">
+  {% block head %}{% endblock %}
+  <style>
+    .global-search-bar{margin:0 0 .75rem}
+    .global-search-form{display:flex;gap:.5rem;align-items:stretch;width:100%}
+    .global-search-form input[type="search"]{flex:1 1 auto;min-width:0;width:auto;margin:0;padding:.55rem .8rem;border:1px solid #cbd5e1;border-radius:10px;font-size:.95rem;line-height:1.2;box-sizing:border-box}
+    .global-search-form button{flex:0 0 auto;width:auto;margin:0;padding:.55rem .9rem;border:0;border-radius:10px;background:#0f172a;color:#fff;font-weight:600;cursor:pointer;white-space:nowrap;line-height:1.2;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center}
+    .global-search-form button:hover{opacity:.92}
+    @media (max-width:640px){.global-search-form{flex-direction:column;align-items:stretch}.global-search-form button{width:100%}}
+  </style>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <main class="container {% block container_class %}{% endblock %}">
+    {% block search_bar %}
+    {% if request.endpoint != 'main.login' %}
+    <div class="global-search-bar">
+      <form action="{{ url_for('main.buscar') }}" method="get" class="global-search-form" role="search">
+        <input type="search" name="q" value="{{ request.args.get('q','') }}" placeholder="Buscar cliente, reparación, ticket, IMEI, encargo, producto..." aria-label="Búsqueda global">
+        <button type="submit">Buscar</button>
+      </form>
+    </div>
+    {% endif %}
+    {% endblock %}
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="flash flash-{{ category }}" role="status">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  {# Confirmación propia de la página: sustituye al confirm() del navegador,
+     que el usuario puede haber bloqueado ("no volver a preguntar"). #}
+  <div class="modal-overlay" id="aviso-overlay" hidden>
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="aviso-texto">
+      <p class="modal-texto" id="aviso-texto"></p>
+      <div class="modal-actions">
+        <button type="button" class="button button-quiet" data-aviso="no">Cancelar</button>
+        <button type="button" class="button" data-aviso="si" id="aviso-ok">Aceptar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    var overlay = document.getElementById('aviso-overlay');
+    if (!overlay) return;
+    var texto = document.getElementById('aviso-texto');
+    var botonOk = document.getElementById('aviso-ok');
+    var botonNo = overlay.querySelector('[data-aviso="no"]');
+    var pendiente = null;
+    var focoPrevio = null;
+
+    function abrir(mensaje, alAceptar) {
+      pendiente = alAceptar;
+      texto.textContent = mensaje;
+      focoPrevio = document.activeElement;
+      overlay.hidden = false;
+      botonNo.focus();
+    }
+
+    function cerrar(aceptado) {
+      if (overlay.hidden) return;
+      var accion = pendiente;
+      pendiente = null;
+      overlay.hidden = true;
+      if (focoPrevio && typeof focoPrevio.focus === 'function') focoPrevio.focus();
+      if (aceptado && accion) accion();
+    }
+
+    // Todo formulario con data-confirm="..." pasa por este diálogo.
+    document.addEventListener('submit', function (evento) {
+      var formulario = evento.target;
+      var mensaje = formulario.getAttribute('data-confirm');
+      if (!mensaje) return;
+      evento.preventDefault();
+      abrir(mensaje, function () {
+        if (typeof formulario._onConfirmed === 'function') {
+          formulario._onConfirmed();
+        } else {
+          // Envío nativo: no vuelve a disparar el evento submit, así que no hay bucle.
+          HTMLFormElement.prototype.submit.call(formulario);
+        }
+      });
+    });
+
+    botonOk.addEventListener('click', function () { cerrar(true); });
+    botonNo.addEventListener('click', function () { cerrar(false); });
+    overlay.addEventListener('click', function (evento) {
+      if (evento.target === overlay) cerrar(false);
+    });
+    document.addEventListener('keydown', function (evento) {
+      if (overlay.hidden) return;
+      if (evento.key === 'Escape') { evento.preventDefault(); cerrar(false); }
+    });
+  })();
+  </script>
+<script>
+(function(){
+  function normPrecio(v){
+    v = (v || '').replace(/\./g, ',').replace(/[^0-9,]/g, '');
+    var parts = v.split(',');
+    var ent = parts[0].slice(0,3);
+    if (parts.length === 1) return ent;
+    var dec = parts.slice(1).join('').replace(/[^0-9]/g,'').slice(0,2);
+    return ent + ',' + dec;
+  }
+  function completarPrecio(v){
+    v = (v || '').trim();
+    if (!v) return '';
+    v = v.replace(/\./g, ',');
+    v = normPrecio(v);
+    if (!v) return '';
+    if (v.indexOf(',') === -1) return v.slice(0,3) + ',00';
+    var parts = v.split(',');
+    var ent = (parts[0] || '0').slice(0,3);
+    var dec = (parts[1] || '').padEnd(2,'0').slice(0,2);
+    if (ent === '') ent = '0';
+    return ent + ',' + dec;
+  }
+  document.addEventListener('input', function(e){
+    var el = e.target;
+    if (!el || !el.matches || !el.matches('[data-precio-corto]')) return;
+    var pos = el.selectionStart;
+    var before = el.value;
+    el.value = normPrecio(before);
+    // mantiene cursor de forma simple
+  });
+  document.addEventListener('blur', function(e){
+    var el = e.target;
+    if (!el || !el.matches || !el.matches('[data-precio-corto]')) return;
+    el.value = completarPrecio(el.value);
+  }, true);
+})();
+</script>
+</body>
+</html>

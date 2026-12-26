@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block body_class %}modo-cliente{% endblock %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}Buscador de reparaciones · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<style>
+  .precios-buscar { display:flex; gap:.5rem; flex-wrap:wrap; margin:.8rem 0 1rem; }
+  .precios-buscar input[type=search] { flex:1 1 320px; margin:0; font-size:1.05rem; padding:.7rem .9rem; }
+  .precios-resultados { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:.6rem; margin-top:1rem; }
+  .precios-opcion { text-align:left; border:1px solid #cbd5e1; background:#fff; color:#0f172a; border-radius:10px; padding:.7rem .85rem; cursor:pointer; width:100%; margin:0; font:inherit; }
+  .precios-opcion:hover, .precios-opcion.activa { border-color:#0f766e; background:#f0fdfa; color:#0f172a; }
+  .precios-opcion strong { display:block; color:#0f172a; }
+  .precios-opcion span { display:block; color:#64748b; font-size:.82rem; line-height:1.35; }
+  .precios-detalle { margin-top:0; padding:1rem; border:1px solid #cbd5e1; border-radius:12px; background:#f8fafc; color:#0f172a; }
+  .grupo-botones { display:flex; gap:.5rem; flex-wrap:wrap; margin:.6rem 0; }
+  .sel-btn { border:1px solid #cbd5e1; border-radius:8px; padding:.45rem .7rem; background:#fff; color:#0f172a; cursor:pointer; width:auto; margin:0; font:inherit; display:inline-flex; align-items:center; gap:.45rem; }
+  .sel-btn.activa { background:#0f766e; border-color:#0f766e; color:#fff; }
+  .color-swatch { width:16px; height:16px; border-radius:50%; flex:0 0 16px; display:inline-block; }
+  .color-swatch-std { background:linear-gradient(135deg,#e2e8f0 45%,#94a3b8 45%,#94a3b8 55%,#e2e8f0 55%); border:1px solid #94a3b8; }
+  .precios-total { font-size:2.2rem; font-weight:800; color:#0f766e; }
+  .precios-desglose div { display:flex; justify-content:space-between; max-width:340px; color:#475569; }
+  .precios-labor input { width:90px; text-align:right; }
+  body.modo-cliente .precios-desglose, body.modo-cliente .precios-labor, body.modo-cliente .precios-aplicar { display:none; }
+  body.modo-cliente .var-precio { display:none; }
+  .sec-label { font-weight:600; margin:.6rem 0 .2rem; }
+</style>
+
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Precios</span>
+      <h1>Buscador de reparaciones</h1>
+      <p class="subtitle">Busca el modelo, elige color y reparación, y obtén el presupuesto.</p>
+    </div>
+    <div class="head-actions">
+      <a class="button button-quiet" href="{{ url_for('precios.admin') }}">Tarifas</a>
+    </div>
+  </div>
+
+  <div class="precios-buscar">
+    <input id="precios-q" type="search" autocomplete="off" placeholder="Buscar marca, modelo o referencia: iPhone 13, A54, Redmi...">
+    <button type="button" id="precios-modo" class="button button-quiet">🔧 Vista técnica</button>
+  </div>
+
+  <div id="precios-detalle" class="precios-detalle" hidden>
+    <h2 id="precios-nombre"></h2>
+    <div class="muted" id="precios-refs"></div>
+
+    <div id="wrap-rep">
+      <div class="sec-label">Reparación</div>
+      <div id="precios-reps" class="grupo-botones"></div>
+    </div>
+
+    <div id="wrap-calidad" style="display:none;">
+      <div class="sec-label">Calidad</div>
+      <div id="precios-calidades" class="grupo-botones"></div>
+    </div>
+
+    <div id="wrap-color" style="display:none;">
+      <div class="sec-label">Color</div>
+      <div id="precios-colores" class="grupo-botones"></div>
+    </div>
+
+    <div class="precios-labor field" style="margin-top:.7rem;">
+      <label for="precios-labor-input">Mà d'obra (editable)</label>
+      <input id="precios-labor-input" type="number" min="0" step="0.01" value="0.00">
+    </div>
+    <div class="precios-desglose">
+      <div><span>Repuesto</span><strong id="precios-repuesto">0,00 €</strong></div>
+      <div><span>Mano de obra</span><strong id="precios-mano">0,00 €</strong></div>
+    </div>
+    <p class="muted" id="precios-label" style="margin:.5rem 0 0;">Preu final:</p>
+    <div id="precios-total" class="precios-total">0,00 €</div>
+    <p class="muted" id="precios-stock" style="margin:.35rem 0 0;"></p>
+
+    <div style="margin-top:.8rem; display:flex; gap:.5rem; flex-wrap:wrap;">
+      <button type="button" id="btn-enviar-presupuesto" class="button">Enviar presupuesto</button>
+    </div>
+
+    <form method="post" action="{{ url_for('precios.aplicar_a_reparacion') }}" class="form precios-aplicar" style="margin-top:.8rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="modelo" id="precios-modelo-hidden">
+      <input type="hidden" name="precio_total" id="precios-total-hidden">
+      <input type="hidden" name="descripcion" id="precios-desc-hidden">
+      {% if reparacion %}
+        <input type="hidden" name="reparacion_id" value="{{ reparacion.id }}">
+        <p class="field-hint">Se aplicará como presupuesto de {{ reparacion.numero }}.</p>
+      {% else %}
+        <div class="field">
+          <label for="precios-cliente">Cliente para la reparación</label>
+          <select id="precios-cliente" name="cliente_id">
+            <option value="">-- Selecciona cliente --</option>
+            {% for c in clientes %}
+              <option value="{{ c.id }}">{{ c.nombre }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      {% endif %}
+      <button type="submit" class="button button-quiet">Usar en reparación</button>
+    </form>
+  </div>
+
+  <div id="precios-resultados" class="precios-resultados"></div>
+</section>
+
+<!-- Modal enviar presupuesto -->
+<div id="modal-enviar-presupuesto" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,.45); z-index:1000; padding:1rem;">
+  <div style="max-width:520px; margin:5vh auto; background:#fff; border-radius:12px; padding:1rem 1.2rem;">
+    <h3 style="margin-top:0;">Enviar presupuesto</h3>
+    <div class="field"><label>Teléfono (WhatsApp)</label><input id="env-tel" type="text" placeholder="Ej: 666666666"></div>
+    <div class="field"><label>Correo (opcional)</label><input id="env-correo" type="email" placeholder="cliente@correo.com"></div>
+    <p class="muted" id="env-resumen" style="white-space:pre-wrap;"></p>
+    <div style="display:flex; gap:.5rem; flex-wrap:wrap;">
+      <button type="button" class="button" id="env-wa">Enviar WhatsApp</button>
+      <button type="button" class="button button-quiet" id="env-mail">Enviar correo</button>
+      <button type="button" class="button button-quiet" id="env-cerrar">Cerrar</button>
+    </div>
+    <p class="muted" id="env-status" style="margin-top:.5rem;"></p>
+  </div>
+</div>
+
+<script id="precios-data" type="application/json">{{ catalogo|tojson }}</script>
+<script>window.PRECIOS_ENVIAR_URL = {{ url_for('precios.enviar_presupuesto')|tojson }};</script>
+<script src="{{ url_for('static', filename='precios.js') }}?v={{ static_v }}"></script>
+{% endblock %}

@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}CRM · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">CRM</span>
+      <h1>CRM de clientes</h1>
+      <p class="subtitle">Gestión de clientes y vista 360º: datos, reparaciones, antivirus y ventas.</p>
+    </div>
+    <a class="btn-ghost" href="{{ url_for('main.index') }}">Inicio</a>
+  </div>
+
+  <div class="toolbar">
+    <form method="get" action="{{ url_for('crm.lista') }}" class="search search-filtros">
+      <input type="hidden" name="af_match" value="{{ af_match }}">
+      <input type="hidden" name="af_filters" value="{{ af_rules }}">
+      <details class="filtros-panel" {{ 'open' if af_rules_count }}>
+        <summary>Filtros avanzados{% if af_rules_count %} ({{ af_rules_count }}){% endif %}</summary>
+        <div class="af-builder"
+             data-af-config="{{ af_config_json }}"
+             data-af-rules="{{ af_rules }}"
+             data-af-match="{{ af_match }}">
+          <div class="af-controls">
+            <label for="af-match-crm">Coincidir</label>
+            <select id="af-match-crm" class="af-match">
+              <option value="all">Todos los filtros (Y)</option>
+              <option value="any">Cualquier filtro (O)</option>
+            </select>
+            <button type="button" class="button button-quiet small af-add">+ Añadir filtro</button>
+            {% if af_rules_count %}<a class="link" href="{{ url_for('crm.lista') }}">Limpiar</a>{% endif %}
+          </div>
+          <div class="af-rows"></div>
+          <p class="af-hint">Elige campo, condición y valor. Puedes combinar varios filtros.</p>
+        </div>
+      </details>
+      <div class="search-row" style="margin-top:0.4rem;">
+        <button type="submit" class="small">Aplicar filtros</button>
+      </div>
+    </form>
+    <a class="button" href="{{ url_for('crm.nuevo') }}">+ Crear cliente</a>
+  </div>
+
+  {% if clientes %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Cliente</th>
+          <th>DNI</th>
+          <th>Teléfono</th>
+          <th>Correo</th>
+          <th>Comunicaciones</th>
+          <th class="col-acciones">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in clientes %}
+        <tr>
+          <td>
+            <strong>{{ c.nombre }}</strong>
+            {% if c.codigo_postal or c.direccion %}
+            <span class="muted">{{ [c.codigo_postal, c.direccion]|select|join(' · ') }}</span>
+            {% endif %}
+          </td>
+          <td>{{ c.dni or '—' }}</td>
+          <td>{{ c.telefono or '—' }}</td>
+          <td>{{ c.correo or '—' }}</td>
+          <td>
+            <span class="chip {{ 'chip-on' if c.acepta_comunicaciones else 'chip-off' }}">
+              {{ 'Sí' if c.acepta_comunicaciones else 'No' }}
+            </span>
+          </td>
+          <td class="col-acciones">
+            <span style="display:inline-flex; gap:0.9rem; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+              <a class="link" href="{{ url_for('crm.cliente', cliente_id=c.id) }}">Ver ficha CRM</a>
+              <a class="link" href="{{ url_for('crm.editar', cliente_id=c.id) }}">Editar</a>
+              <form method="post" action="{{ url_for('crm.eliminar', cliente_id=c.id) }}"
+                    data-confirm="¿Eliminar este cliente? Esta acción no se puede deshacer.">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="link link-danger">Eliminar</button>
+              </form>
+            </span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-foot">{{ total }} cliente{{ 's' if total != 1 }}{% if total_paginas > 1 %} · Página {{ pagina }} de {{ total_paginas }}{% endif %}</p>
+  {% if total_paginas > 1 %}
+  <div class="paginacion">
+    {% if url_pagina_anterior %}<a class="button button-quiet" href="{{ url_pagina_anterior }}">← Anterior</a>{% endif %}
+    {% if url_pagina_siguiente %}<a class="button button-quiet" href="{{ url_pagina_siguiente }}">Siguiente →</a>{% endif %}
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="empty">
+    <p>{{ 'No hay clientes que coincidan con los filtros.' if af_rules_count else 'Todavía no hay clientes dados de alta.' }}</p>
+    <a class="button" href="{{ url_for('crm.nuevo') }}">+ Crear cliente</a>
+  </div>
+  {% endif %}
+</section>
+
+<script src="{{ url_for('static', filename='filtros_avanzados.js') }}?v={{ static_v }}"></script>
+{% endblock %}

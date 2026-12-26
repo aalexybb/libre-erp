@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}Stock · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<style>
+  .stock-grid { display:grid; gap:1rem; }
+  .stock-forms { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:1rem; }
+  .stock-actions { display:flex; flex-direction:column; gap:.5rem; min-width:220px; }
+  .stock-action { border:1px solid #e2e8f0; border-radius:8px; padding:.5rem; background:#fff; }
+  .stock-action summary { cursor:pointer; font-weight:600; color:#0f172a; }
+  .stock-action form { margin-top:.45rem; display:grid; gap:.35rem; }
+  .stock-action label { font-size:.8rem; color:#475569; }
+  .stock-action input { width:100%; padding:.4rem .5rem; margin:0; box-sizing:border-box; }
+  .stock-action .button { margin:0; width:100%; }
+  .btn-add { background:#16a34a; color:#fff; border-color:#16a34a; }
+  .btn-sub { background:#dc2626; color:#fff; border-color:#dc2626; }
+  .btn-adj { background:#475569; color:#fff; border-color:#475569; }
+  .stock-badge { display:inline-block; padding:.35rem .7rem; border-radius:10px; font-size:1.15rem; font-weight:800; line-height:1.1; min-width:72px; text-align:center; }
+  .stock-ok { background:#dcfce7; color:#166534; }
+  .stock-low { background:#fef3c7; color:#92400e; }
+  .stock-out { background:#fee2e2; color:#991b1b; }
+  .stock-min { font-size:.8rem; color:#64748b; margin-top:.25rem; }
+  .table td, .table th { vertical-align:top; }
+</style>
+
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Stock</span>
+      <h1>Repuestos y stock</h1>
+      <p class="subtitle">Alta de repuestos, entradas, salidas, ajustes y movimientos.</p>
+    </div>
+  </div>
+
+  <details class="card" style="margin:0;">
+    <summary style="cursor:pointer; font-weight:700; font-size:1.05rem;">➕ Nuevo repuesto</summary>
+    <form method="post" action="{{ url_for('stock.producto_nuevo') }}" class="form" style="margin-top:.75rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field"><label>Nombre *</label><input name="nombre" required></div>
+      <div class="field"><label>Código/SKU</label><input name="codigo"></div>
+      <div class="field"><label>Stock inicial</label><input name="stock_inicial" type="number" min="0" value="0"></div>
+      <div class="field"><label>Stock mínimo</label><input name="stock_minimo" type="number" min="0" value="0"></div>
+      <div class="field"><label>Unidad</label><input name="unidad" value="unidad"></div>
+      <div class="field"><label>Descripción</label><input name="descripcion"></div>
+      <button type="submit" class="button">Crear repuesto</button>
+    </form>
+  </details>
+</section>
+
+<section class="card" style="margin-top:1rem;">
+  <div class="head"><div><h2>Inventario</h2><p class="subtitle">{{ total }} repuestos{% if q %} para "{{ q }}"{% endif %}. Vincula repuestos en <a href="{{ url_for('precios.admin') }}">Tarifas/Precios</a> para ver disponibilidad en el buscador.</p></div></div>
+  <form method="get" class="form" style="display:flex; gap:.5rem; align-items:end; flex-wrap:wrap; margin:0 0 1rem;">
+    <div class="field" style="margin:0; flex:1 1 260px;"><label for="q-stock">Buscar repuesto</label><input id="q-stock" name="q" value="{{ q }}" placeholder="Nombre o código"></div>
+    <button type="submit" class="button button-quiet">Buscar</button>
+    {% if q %}<a class="button button-quiet" href="{{ url_for('stock.index') }}">Limpiar</a>{% endif %}
+  </form>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>ID</th><th>Repuesto</th><th>Stock</th><th>Movimiento</th><th>Editar</th></tr></thead>
+      <tbody>
+      {% for p in productos %}
+        {% set st = p.stock_actual or 0 %}
+        {% set cls = 'stock-out' if st <= 0 else ('stock-low' if p.stock_minimo and st <= p.stock_minimo else 'stock-ok') %}
+        <tr>
+          <td><code>{{ p.id }}</code></td>
+          <td>
+            <strong>{{ p.nombre }}</strong><br>
+            <small class="muted">{{ p.codigo or 'Sin código' }}{% if p.descripcion %} · {{ p.descripcion }}{% endif %}</small>
+          </td>
+          <td>
+            <span class="stock-badge {{ cls }}">{{ st }}</span>
+            <div class="stock-min">{{ p.unidad }} · mín {{ p.stock_minimo or 0 }}</div>
+            {% if not p.activo %}<div class="muted">Inactivo</div>{% endif %}
+          </td>
+          <td>
+            <div class="stock-actions">
+              <details class="stock-action">
+                <summary>➕ Añadir stock</summary>
+                <form method="post" action="{{ url_for('stock.entrada', pid=p.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <label>Cantidad a añadir</label>
+                  <input type="number" name="cantidad" min="1" value="1" required>
+                  <label>Motivo (opcional)</label>
+                  <input type="text" name="motivo" placeholder="Compra, devolución...">
+                  <button class="button small btn-add" type="submit">Confirmar entrada</button>
+                </form>
+              </details>
+              <details class="stock-action">
+                <summary>➖ Restar stock</summary>
+                <form method="post" action="{{ url_for('stock.salida', pid=p.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <label>Cantidad a restar</label>
+                  <input type="number" name="cantidad" min="1" value="1" required>
+                  <label>Motivo (opcional)</label>
+                  <input type="text" name="motivo" placeholder="Reparación, pérdida...">
+                  <button class="button small btn-sub" type="submit">Confirmar salida</button>
+                </form>
+              </details>
+              <details class="stock-action">
+                <summary>⚙️ Ajustar stock</summary>
+                <form method="post" action="{{ url_for('stock.ajuste', pid=p.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <label>Stock final real</label>
+                  <input type="number" name="cantidad" min="0" value="{{ st }}" required>
+                  <label>Motivo (opcional)</label>
+                  <input type="text" name="motivo" placeholder="Inventario, corrección...">
+                  <button class="button small btn-adj" type="submit">Confirmar ajuste</button>
+                </form>
+              </details>
+            </div>
+          </td>
+          <td>
+            <details>
+              <summary>Editar</summary>
+              <form method="post" action="{{ url_for('stock.producto_editar', pid=p.id) }}" class="form" style="margin-top:.5rem;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="field"><label>Nombre</label><input name="nombre" value="{{ p.nombre }}" required></div>
+                <div class="field"><label>Código</label><input name="codigo" value="{{ p.codigo or '' }}"></div>
+                <div class="field"><label>Stock mínimo</label><input name="stock_minimo" type="number" min="0" value="{{ p.stock_minimo or 0 }}"></div>
+                <div class="field"><label>Unidad</label><input name="unidad" value="{{ p.unidad }}"></div>
+                <div class="field"><label>Descripción</label><input name="descripcion" value="{{ p.descripcion or '' }}"></div>
+                <div class="field"><label>Activo</label><select name="activo"><option value="1" {% if p.activo %}selected{% endif %}>Sí</option><option value="0" {% if not p.activo %}selected{% endif %}>No</option></select></div>
+                <button class="button button-quiet small" type="submit">Guardar</button>
+              </form>
+            </details>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5">No hay repuestos en stock.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pages > 1 %}
+  <div style="display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; margin-top:.8rem;">
+    {% if page > 1 %}<a class="button button-quiet small" href="{{ url_for('stock.index', q=q, page=page-1) }}">← Anterior</a>{% endif %}
+    <span class="muted">Página {{ page }} / {{ pages }}</span>
+    {% if page < pages %}<a class="button button-quiet small" href="{{ url_for('stock.index', q=q, page=page+1) }}">Siguiente →</a>{% endif %}
+  </div>
+  {% endif %}
+</section>
+
+<details class="card" style="margin-top:1rem;">
+  <summary style="cursor:pointer;"><div class="head" style="display:inline-flex; margin:0;"><h2 style="margin:0; display:inline;">Últimos movimientos</h2></div></summary>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Fecha</th><th>Producto</th><th>Tipo</th><th>Cantidad</th><th>Antes</th><th>Después</th><th>Motivo</th></tr></thead>
+      <tbody>
+      {% for m in movs %}
+        <tr>
+          <td>{{ m.created_at.strftime('%Y-%m-%d %H:%M') if m.created_at else '' }}</td>
+          <td>{{ m.producto.nombre if m.producto else m.producto_stock_id }}</td>
+          <td>{{ m.tipo }}</td>
+          <td>{{ m.cantidad }}</td>
+          <td>{{ m.stock_antes }}</td>
+          <td>{{ m.stock_despues }}</td>
+          <td>{{ m.motivo or '' }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7">Sin movimientos.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
+{% endblock %}

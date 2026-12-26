@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex">
+  <title>{{ rep.numero }} · Orden de reparación</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='orden.css') }}?v={{ static_v }}">
+  <style>
+    body { margin: 0; background: #e2e8f0; }
+    .barra-imprimir {
+      display: flex;
+      gap: 0.6rem;
+      align-items: center;
+      flex-wrap: wrap;
+      padding: 0.7rem 1rem;
+      background: #fff;
+      border-bottom: 1px solid #cbd5e1;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      font-size: 0.9rem;
+      color: #334155;
+    }
+    .barra-imprimir button,
+    .barra-imprimir a {
+      font: inherit;
+      padding: 0.45rem 0.9rem;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #0f172a;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .barra-imprimir button { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .barra-imprimir .ayuda { color: #64748b; }
+  </style>
+</head>
+<body>
+  <div class="barra-imprimir">
+    <button type="button" onclick="window.print()">Imprimir</button>
+    <a href="{{ url_for('reparaciones.ficha', reparacion_id=rep.id) }}">Volver a la ficha</a>
+    <span class="ayuda">Haz clic en los móviles para marcar con una X el punto con daño; se guarda solo.</span>
+  </div>
+
+  {% include "reparaciones/orden_hoja.html" %}
+  {% if confirmada_auto %}
+  <script>
+    // Al confirmar desde la hoja impresa, refrescamos la ficha que la abrió
+    // para que muestre el estado nuevo y el botón «Iniciar reparación».
+    if (window.opener && !window.opener.closed) window.opener.location.reload();
+  </script>
+  {% endif %}
+</body>
+</html>

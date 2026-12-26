@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block container_class %}container-wide{% endblock %}
+{% block title %}Importar catálogo de precios · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Precios</span>
+      <h1>Importar catálogo CSV/XLSX</h1>
+      <p class="subtitle">Importa por <strong>ID</strong> (recomendado) o por marca+modelo+reparación+variante. Puedes indicar precio de repuesto o precio de reparación.</p>
+    </div>
+    <div class="head-actions">
+      <a class="button button-quiet" href="{{ url_for('precios.admin') }}">Tarifas</a>
+      <a class="button button-quiet" href="{{ url_for('precios.exportar_csv') }}">Exportar CSV</a>
+    </div>
+  </div>
+
+  <div class="muted" style="margin:.5rem 0 1rem;">
+    <strong>Columnas admitidas:</strong> <code>id</code>, <code>marca</code>, <code>modelo</code>, <code>referencias</code>, <code>tipo_reparacion</code>, <code>variante</code>, <code>precio_repuesto</code>, <code>mano_obra</code>, <code>precio_reparacion</code>, <code>usa_piezas</code>, <code>producto_stock_id</code>, <code>repuesto</code>, <code>stock_disponible</code>, <code>activo</code>.
+    <br>Si indicas <code>precio_reparacion</code> y no <code>precio_repuesto</code>, se calcula: <code>repuesto = reparación - mano_obra</code>.
+    <br><code>usa_piezas</code>: 1/0 (o sí/no). <code>repuesto</code>: nombre/código del repuesto de stock. <code>stock_disponible</code>: unidades disponibles (actualiza stock si se indica).
+  </div>
+
+  <form method="post" action="{{ url_for('precios.importar') }}" enctype="multipart/form-data" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field">
+      <label for="archivo">Archivo CSV o XLSX</label>
+      <input id="archivo" name="archivo" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+    </div>
+    <button type="submit" class="button">Ver vista previa</button>
+  </form>
+</section>
+
+{% if vista is defined %}
+<section class="card" style="margin-top:1rem;">
+  <div class="head"><div><h2>Vista previa</h2></div></div>
+  <p>
+    Filas leídas: <strong>{{ resumen.leidas }}</strong> ·
+    A actualizar: <strong>{{ resumen.actualizar }}</strong> ·
+    A crear: <strong>{{ resumen.crear }}</strong> ·
+    Errores: <strong>{{ resumen.errores }}</strong>
+  </p>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>ID</th><th>Marca</th><th>Modelo</th><th>Reparación</th><th>Variante</th><th>Precio rep.</th><th>M.O.</th><th>Total</th><th>Usa piezas</th><th>Repuesto stock</th><th>Stock</th><th>Acción</th></tr></thead>
+      <tbody>
+      {% for v in vista %}
+        <tr>
+          <td>{{ v.id or v.id_existente or '' }}</td>
+          <td>{{ v.marca }}</td>
+          <td>{{ v.modelo }}</td>
+          <td>{{ v.tipo_reparacion }}</td>
+          <td>{{ v.variante }}</td>
+          <td>{{ v.precio_repuesto }} €</td>
+          <td>{{ v.mano_obra }} €</td>
+          <td>{{ v.precio_reparacion }} €</td>
+          <td>{{ 'Sí' if v.usa_piezas else 'No' }}</td>
+          <td>{{ v.repuesto or '' }}</td>
+          <td>{{ v.stock_disponible if v.stock_disponible is not none else '' }}</td>
+          <td>{{ v.accion }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <form method="post" action="{{ url_for('precios.importar_aplicar') }}" class="form" onsubmit="return confirm('¿Aplicar la importación al catálogo?');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="payload" value="{{ payload|e }}">
+    <button type="submit" class="button">Aplicar importación</button>
+    <a class="button button-quiet" href="{{ url_for('precios.importar') }}">Cancelar</a>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

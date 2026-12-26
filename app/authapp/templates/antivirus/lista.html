@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block container_class %}container-repair{% endblock %}
+{% block title %}Antivirus · LIBRE-ERP{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">Antivirus</span>
+      <h1>Antivirus</h1>
+      <p class="subtitle">Licencias/ventas de antivirus por cliente, con cobro y vigencia anual.</p>
+    </div>
+    <a class="btn-ghost" href="{{ url_for('main.index') }}">Inicio</a>
+  </div>
+
+  <div class="toolbar">
+    <form method="get" action="{{ url_for('antivirus.lista') }}" class="search search-filtros">
+      <input type="hidden" name="af_match" value="{{ af_match }}">
+      <input type="hidden" name="af_filters" value="{{ af_rules }}">
+      <details class="filtros-panel" {{ 'open' if af_rules_count }}>
+        <summary>Filtros avanzados{% if af_rules_count %} ({{ af_rules_count }}){% endif %}</summary>
+        <div class="af-builder"
+             data-af-config="{{ af_config_json }}"
+             data-af-rules="{{ af_rules }}"
+             data-af-match="{{ af_match }}">
+          <div class="af-controls">
+            <label for="af-match-antivirus">Coincidir</label>
+            <select id="af-match-antivirus" class="af-match">
+              <option value="all">Todos los filtros (Y)</option>
+              <option value="any">Cualquier filtro (O)</option>
+            </select>
+            <button type="button" class="button button-quiet small af-add">+ Añadir filtro</button>
+            {% if af_rules_count %}<a class="link" href="{{ url_for('antivirus.lista') }}">Limpiar</a>{% endif %}
+          </div>
+          <div class="af-rows"></div>
+          <p class="af-hint">Filtra por cliente, producto, modelo/IMEI, estado, fechas, precio, etc.</p>
+        </div>
+      </details>
+      <div class="search-row" style="margin-top:0.4rem;">
+        <button type="submit" class="small">Aplicar filtros</button>
+      </div>
+    </form>
+    <a class="button" href="{{ url_for('antivirus.nueva') }}">+ Nuevo antivirus</a>
+  </div>
+
+  {% if registros %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Nº</th>
+          <th>Cliente</th>
+          <th>Producto</th>
+          <th>Móvil</th>
+          <th>Precio</th>
+          <th>Estado</th>
+          <th>Vencimiento</th>
+          <th class="col-acciones">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in registros %}
+        <tr>
+          <td><strong>{{ r.numero }}</strong></td>
+          <td>{{ r.cliente.nombre if r.cliente else '—' }}</td>
+          <td>{{ r.producto.nombre if r.producto else '—' }}</td>
+          <td>
+            {{ r.modelo_movil or '—' }}
+            {% if r.imei_movil %}<span class="muted">IMEI {{ r.imei_movil }}</span>{% endif %}
+          </td>
+          <td>{{ r.precio|money }}</td>
+          <td>
+            <span class="chip {{ 'chip-on' if r.estado == 'activo' else ('chip-off' if r.estado == 'cancelado' else '') }}">
+              {{ estado_etiquetas.get(r.estado, r.estado) }}
+            </span>
+            {% if r.vencido and r.estado == 'activo' %}
+              <span class="chip chip-off" style="margin-left:0.3rem;">Vencido</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if r.fecha_vencimiento %}
+              {{ r.fecha_vencimiento.strftime('%d/%m/%Y') }}
+            {% else %}—{% endif %}
+          </td>
+          <td class="col-acciones">
+            <a class="link" href="{{ url_for('antivirus.ficha', antivirus_id=r.id) }}">Ver ficha</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-foot">{{ registros|length }} registro{{ 's' if registros|length != 1 }}</p>
+  {% else %}
+  <div class="empty">
+    <p>{{ 'No hay registros que coincidan con los filtros.' if af_rules_count else 'Todavía no hay antivirus registrados.' }}</p>
+    <a class="button" href="{{ url_for('antivirus.nueva') }}">Crear el primero</a>
+  </div>
+  {% endif %}
+</section>
+
+<script src="{{ url_for('static', filename='filtros_avanzados.js') }}?v={{ static_v }}"></script>
+{% endblock %}

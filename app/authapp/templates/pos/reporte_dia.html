@@ -1,0 +1,66 @@
+{% extends "pos/base_pos.html" %}
+{% block title %}Reporte {{ fecha }} · POS{% endblock %}
+
+{% block pos_content %}
+<section class="card">
+  <div class="head">
+    <div>
+      <span class="badge">POS</span>
+      <h1>Tickets del {{ fecha }}</h1>
+      <p class="subtitle">Total cobrado: <strong>{{ total | money }}</strong></p>
+    </div>
+    <div class="head-actions">
+      <a class="btn-ghost" href="{{ url_for('pos.reportes') }}">Todos los reportes</a>
+      <a class="btn-ghost" href="{{ url_for('pos.entrada') }}">Volver</a>
+    </div>
+  </div>
+
+  {% if por_metodo %}
+  <div class="pos-resumen">
+    {% for nombre, importe, n in por_metodo %}
+    <div class="pos-dato"><span>{{ nombre }} ({{ n }})</span><strong>{{ importe | money }}</strong></div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if tickets %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Ticket</th>
+          <th>Hora</th>
+          <th>Cajero</th>
+          <th>Cliente</th>
+          <th>Método</th>
+          <th class="col-num">Total</th>
+          <th>Estado</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tickets %}
+        <tr>
+          <td><a class="link" href="{{ url_for('pos.ticket', ticket_id=t.id) }}">{{ t.numero }}</a></td>
+          <td>{{ (t.cobrado_at or t.created_at) | fecha_hora }}</td>
+          <td>{{ t.cajero.nombre }}</td>
+          <td>{{ t.cliente.nombre if t.cliente else '—' }}</td>
+          <td>{{ t.metodo_pago.nombre if t.metodo_pago else '—' }}</td>
+          <td class="col-num"><strong>{{ t.total | money }}</strong></td>
+          <td>
+            {% if t.estado == 'cobrado' %}
+            <span class="chip chip-on">Cobrado</span>
+            {% else %}
+            <span class="chip chip-off" title="{{ t.motivo_anulacion or '' }}">Anulado</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-foot">{{ tickets|length }} ticket{{ 's' if tickets|length != 1 }}</p>
+  {% else %}
+  <div class="empty"><p>No hay tickets en este día.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

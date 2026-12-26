@@ -1,0 +1,117 @@
+<!doctype html>
+{# Cuerpo del correo con la factura: HTML simple y estilos en línea. #}
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ 'Factura rectificativa' if es_rectificativa else 'Factura' }} {{ numero }} · {{ empresa.marca }}</title>
+</head>
+<body style="margin:0;padding:24px;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
+  <div style="max-width:560px;margin:0 auto;background:#fff;border-radius:10px;padding:24px;">
+
+    <div style="text-align:center;">
+      <img src="cid:logo-empresa" alt="{{ empresa.marca }}" width="80" height="80" style="border:0;">
+      <h1 style="margin:12px 0 2px;font-size:19px;letter-spacing:0.04em;text-transform:uppercase;">
+        {{ empresa.marca }}
+      </h1>
+      <p style="margin:0;color:#475569;font-size:13px;">{{ empresa.lema }}</p>
+      <p style="margin:10px 0 0;color:#64748b;font-size:12px;">
+        {{ empresa.nombre }} · NIF {{ empresa.nif }}<br>
+        {{ empresa.direccion }} · {{ empresa.ciudad }} ({{ empresa.provincia }})
+      </p>
+    </div>
+
+    <hr style="border:0;border-top:1px dashed #cbd5e1;margin:18px 0;">
+
+    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;">
+      <div>
+        <strong style="display:block;color:#94a3b8;font-size:11px;text-transform:uppercase;">Factura a</strong>
+        {{ ticket.cliente.nombre if ticket.cliente else "Sin cliente" }}
+        {% if ticket.cliente and ticket.cliente.dni %}<br>NIF/DNI: {{ ticket.cliente.dni }}{% endif %}
+        {% if ticket.cliente and ticket.cliente.direccion %}<br>{{ ticket.cliente.direccion }}{% endif %}
+      </div>
+      <div style="text-align:right;">
+        <strong style="display:block;color:#94a3b8;font-size:11px;text-transform:uppercase;">{{ 'Factura rectificativa' if es_rectificativa else 'Factura' }}</strong>
+        {{ numero }}<br>
+        {% if ticket.cobrado_at or ticket.created_at %}
+        {{ (ticket.cobrado_at or ticket.created_at) | fecha_hora }}
+        {% endif %}<br>
+        Referencia: Ticket {{ ticket.numero }}
+        {% if es_rectificativa and ticket_rectificado %}
+        <br>Rectifica a: {{ numero_rectificada }}
+        {% endif %}
+      </div>
+    </div>
+
+    <hr style="border:0;border-top:1px dashed #cbd5e1;margin:18px 0;">
+
+    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      <thead>
+        <tr style="color:#94a3b8;font-size:11px;text-transform:uppercase;text-align:left;">
+          <th style="padding:6px 0;">Descripción</th>
+          <th style="padding:6px 0;text-align:right;">Cant.</th>
+          <th style="padding:6px 0;text-align:right;">Precio</th>
+          <th style="padding:6px 0;text-align:right;">IVA</th>
+          <th style="padding:6px 0;text-align:right;">Importe</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for linea in ticket.lineas %}
+        <tr>
+          <td style="padding:7px 0;vertical-align:top;">
+            <strong>{{ linea.producto.nombre if linea.producto else linea.descripcion }}</strong>
+            {% if linea.variante_texto %}<br><span style="color:#64748b;font-size:12px;">{{ linea.variante_texto }}</span>{% endif %}
+            {% if linea.serie %}<br><span style="color:#64748b;font-size:12px;">NS/IMEI: {{ linea.serie.numero_serie }}</span>{% endif %}
+          </td>
+          <td style="padding:7px 0;text-align:right;white-space:nowrap;">{{ linea.cantidad | cantidad }}</td>
+          <td style="padding:7px 0;text-align:right;white-space:nowrap;">{{ linea.precio_unitario | money }}</td>
+          <td style="padding:7px 0;text-align:right;white-space:nowrap;">{{ linea.impuesto_pct | pct }}</td>
+          <td style="padding:7px 0;text-align:right;white-space:nowrap;"><strong>{{ linea.total | money }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <hr style="border:0;border-top:1px dashed #cbd5e1;margin:18px 0;">
+
+    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      <tr>
+        <td style="padding:3px 0;color:#475569;">Importe base</td>
+        <td style="padding:3px 0;text-align:right;">{{ base | money }}</td>
+      </tr>
+      {% if ticket.descuento_total %}
+      <tr>
+        <td style="padding:3px 0;color:#475569;">Descuentos</td>
+        <td style="padding:3px 0;text-align:right;">−{{ ticket.descuento_total | money }}</td>
+      </tr>
+      {% endif %}
+      <tr>
+        <td style="padding:3px 0;color:#475569;">IVA incluido</td>
+        <td style="padding:3px 0;text-align:right;">{{ ticket.impuesto_total | money }}</td>
+      </tr>
+      <tr>
+        <td style="padding-top:10px;border-top:2px solid #0f172a;font-weight:bold;font-size:16px;">Total</td>
+        <td style="padding-top:10px;border-top:2px solid #0f172a;text-align:right;font-weight:bold;font-size:16px;">
+          {{ ticket.total | money }}
+        </td>
+      </tr>
+      {% if ticket.estado != 'anulado' %}
+      <tr>
+        <td style="padding:3px 0;color:#475569;">{{ 'Reembolsado' if es_rectificativa else 'Pagado' }}
+          {%- if ticket.metodo_pago %} con {{ ticket.metodo_pago.nombre }}{% else %} al contado{% endif %}
+        </td>
+        <td style="padding:3px 0;text-align:right;">{{ ticket.total | money }}</td>
+      </tr>
+      <tr>
+        <td style="padding:3px 0;color:#475569;">Importe adeudado</td>
+        <td style="padding:3px 0;text-align:right;">0,00 €</td>
+      </tr>
+      {% endif %}
+    </table>
+
+    <p style="text-align:center;color:#94a3b8;font-size:12px;margin:18px 0 0;">
+      Gracias por su compra · {{ empresa.marca }} · {{ empresa.lema }}
+    </p>
+  </div>
+</body>
+</html>
